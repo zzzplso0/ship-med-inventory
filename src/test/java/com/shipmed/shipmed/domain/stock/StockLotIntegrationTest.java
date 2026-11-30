@@ -35,6 +35,7 @@ import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -260,7 +261,7 @@ class StockLotIntegrationTest {
 				.andExpect(jsonPath("$[0].available").value(100))
 				.andExpect(jsonPath("$[0].expiringSoon.length()").value(0));
 
-		mockMvc.perform(post("/api/ships/" + ship.getId() + "/usages")
+		mockMvc.perform(post("/api/ships/" + ship.getId() + "/usages").with(csrf())
 						.header("Idempotency-Key", "key-1")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -294,7 +295,7 @@ class StockLotIntegrationTest {
 	void givenMissingOrBlankReason_whenDiscard_thenReturns400(String body) throws Exception {
 		StockLot lot = saveLot("B", 30, "2026-08-15");
 
-		mockMvc.perform(post("/api/ships/" + ship.getId() + "/lots/" + lot.getId() + "/disposal")
+		mockMvc.perform(post("/api/ships/" + ship.getId() + "/lots/" + lot.getId() + "/disposal").with(csrf())
 						.contentType(MediaType.APPLICATION_JSON).content(body).with(user(officer)))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.fieldErrors.reason").exists());
@@ -367,7 +368,7 @@ class StockLotIntegrationTest {
 				{"reason":"%s"}
 				""".formatted(reason);
 
-		return post("/api/ships/" + shipId + "/lots/" + lotId + "/disposal")
+		return post("/api/ships/" + shipId + "/lots/" + lotId + "/disposal").with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(body).with(user(user));
 	}
 
@@ -378,7 +379,7 @@ class StockLotIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder postRequest(Long shipId, String body) {
-		return post("/api/ships/" + shipId + "/lots")
+		return post("/api/ships/" + shipId + "/lots").with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(body).with(user(officer));
 	}
 }

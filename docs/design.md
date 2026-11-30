@@ -162,11 +162,16 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
     - 로그아웃: 기본 `LogoutFilter`를 끄고 컨트롤러에서 세션을 무효화.
 - 세션의 principal(`CustomUserDetails`)에는 엔티티 대신 `userId`, `loginId`, `role`, `shipId` 값만 담음.
 - 비밀번호는 해시로 저장. 인증이 끝나면 principal의 해시를 지워 세션에 남기지 않음.
-- CSRF: 화면 경로에만 켜고 `/api/**`는 끔. 세션 쿠키는 `HttpOnly`, `SameSite=Lax`로 발급. 화면의 보안 설정은 6.2.
+- CSRF: 화면 경로와 `/api/**` 모두 켬. 세션 쿠키는 `HttpOnly`, `SameSite=Lax`로 발급. 설정은 6.2.
+    - 토큰 저장은 `CookieCsrfTokenRepository`(`XSRF-TOKEN` 쿠키, JS가 읽을 수 있음), 검증은 `csrf.spa()`. API는 `X-XSRF-TOKEN` 헤더, Thymeleaf 폼은 hidden `_csrf` 값으로 보냄.
+    - 토큰은 처음 읽을 때 만들어지므로(지연 로딩), `CsrfFilter` 뒤에 모든 요청에서 토큰을 읽는 필터를 두어 쿠키가 첫 응답부터 내려가게 함. 401·403 응답에도 실림.
+    - 로그인에 성공하면 기존 토큰을 지우고 새 토큰을 발급해, 브라우저의 토큰 쿠키가 새 값으로 바뀜. 쿠키 저장소는 토큰을 세션에 묶지 않고 쿠키 값과 헤더 값이 같은지만 보므로, 로그인 전 값을 헤더에 담으면 새 쿠키와 달라 거부됨(옛 쿠키와 옛 헤더를 함께 보내면 통과하지만, 다른 사이트는 쿠키 값을 읽을 수 없어 맞는 헤더를 만들 수 없음). 컨트롤러에서 로그인하므로 API·화면 로그인 모두 `CsrfAuthenticationStrategy`를 직접 호출함. 로그아웃도 토큰을 지움.
+    - 새 토큰도 지연 로딩이라, 로그인 응답에 새 쿠키가 실리게 하려면 교체 뒤 토큰을 한 번 읽어야 함. React는 로그인 뒤 쿠키를 다시 읽으므로 응답에 실리기만 하면 됨.
 
 ### 2. 권한 판정 순서
 
 - 로그인(401) → 역할(403) → 소속 선박(403) → 형식 검증(400) → 대상 존재(404) → 규칙 검증(400) → 비즈니스 규칙(409).
+    - 쓰기 요청의 CSRF 판정(403)은 이 순서보다 앞. `CsrfFilter`가 인가 필터보다 먼저 돌므로, 세션 없이 토큰 없이 보낸 쓰기 요청은 401이 아니라 403.
     - 의무사관이 존재하지 않는 `shipId`로 요청하면 소속 선박 판정에서 403. 다른 선박의 존재 여부를 드러내지 않음.
     - 관리자는 소속 선박 판정이 없으므로 존재하지 않는 `shipId`에 404. 본문 형식도 틀렸으면 400이 먼저.
     - 사용 취소의 본인 기록 판정(403)은 대상을 조회해야 하므로 대상 존재(404) 다음에 한다(4.2).
@@ -183,12 +188,14 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 
 - 모든 API 경로는 `/api`로 시작한다.
 - 사용자는 세션으로 식별. `Idempotency-Key` 헤더는 사용 기록에만 보냄.
+- 쓰기 요청(POST·PUT·PATCH, 로그인 포함)은 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더에 담아 보냄(2.1). 없거나 틀리면 403 `ACCESS_DENIED`.
 - 상태 코드는 조회, 멱등 재요청 200, 생성 201, 입력 오류 400, 미로그인 401, 권한 없음 403, 없음 404, 비즈니스 충돌 409.
 
 | 메서드 | 경로                                              | 기능                   | 권한                        | 주요 응답                                    |
 |--------|---------------------------------------------------|------------------------|-----------------------------|----------------------------------------------|
 | POST   | `/api/auth/login`                                 | 로그인                 | 누구나                      | 200 / 400 / 401                              |
 | POST   | `/api/auth/logout`                                | 로그아웃               | 로그인                      | 200 / 401                                    |
+| GET    | `/api/auth/me`                                    | 현재 사용자            | 로그인                      | 200 / 401                                    |
 | POST   | `/api/users`                                      | 계정 등록              | 관리자                      | 201 / 400 / 404 / 409 로그인 ID 중복         |
 | GET    | `/api/users`                                      | 계정 목록              | 관리자                      | 200                                          |
 | PATCH  | `/api/users/{userId}/email`                       | 계정 이메일 수정       | 관리자                      | 200 / 400 / 404 / 409 이메일 중복            |
@@ -307,6 +314,15 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 ```markdown
 200: 세션 무효화
 401: { error:UNAUTHORIZED } // 로그인 안 함
+```
+
+- GET `/api/auth/me` — 현재 사용자
+
+```markdown
+200:
+	{ userId, loginId, role, shipId } // 로그인 응답과 같은 형식. 세션의 principal에서 꺼냄. 관리자는 shipId:null
+401:
+	{ error:UNAUTHORIZED } // 로그인 안 함
 ```
 
 - POST `/api/users` — 계정 등록 (관리자)
@@ -509,7 +525,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 | 400  | `EXPIRED_ON_ARRIVAL`, `RECEIVED_AT_IN_FUTURE`                   | 입고 규칙 위반                                                 |
 | 401  | `UNAUTHORIZED`                                                  | 로그인하지 않은 요청                                           |
 | 401  | `LOGIN_FAILED`                                                  | 로그인 ID 또는 비밀번호 불일치                                 |
-| 403  | `ACCESS_DENIED`                                                 | 역할에 없는 기능, 소속이 아닌 선박 요청                        |
+| 403  | `ACCESS_DENIED`                                                 | 역할에 없는 기능, 소속이 아닌 선박 요청, CSRF 토큰 없음·불일치 |
 | 404  | `RESOURCE_NOT_FOUND`                                            | 없는 경로. 없는 대상은 도메인별 코드(`SHIP_NOT_FOUND` 등) 사용 |
 | 404  | `SHIP_NOT_FOUND`, `MEDICATION_NOT_FOUND`                        | 없는 선박 또는 약품                                            |
 | 404  | `LOT_NOT_FOUND`                                                 | 그 선박에 없는 로트                                            |
@@ -684,6 +700,7 @@ ON uq_usage_idempotency 위반:
 ## 6. 화면
 
 - 화면 범위와 동작 기준은 `requirements.md` 6장.
+- 6.1~6.4는 Thymeleaf 화면, 6.5는 React 화면. Thymeleaf 화면은 v0.6.2에서 지운다.
 - Thymeleaf로 서버에서 HTML을 그리고, 입력은 폼 POST로 받는다. 화면 컨트롤러(`@Controller`)는 API 컨트롤러와 같은 서비스를 호출하고 비즈니스 로직을 두지 않는다.
 
 ### 1. 화면 경로
@@ -728,7 +745,7 @@ ON uq_usage_idempotency 위반:
 
 | 항목      | `/api/**`                                  | 화면                                        |
 |-----------|--------------------------------------------|---------------------------------------------|
-| CSRF      | 끔                                         | 켬. `th:action` 폼에 토큰이 자동으로 들어감 |
+| CSRF      | 켬. `X-XSRF-TOKEN` 헤더(2.1)               | 켬. `th:action` 폼에 토큰이 자동으로 들어감 |
 | 미로그인  | 401 JSON(`CustomAuthenticationEntryPoint`) | `/login`으로 redirect                       |
 | 역할 위반 | 403 JSON(`CustomAccessDeniedHandler`)      | 403 오류 화면                               |
 
@@ -758,3 +775,41 @@ ON uq_usage_idempotency 위반:
 - 폐기에 성공하면 로트 목록으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패하면 로트 목록으로 redirect하고 해당 로트 옆에 메시지를 보여 준다(flash). 필터·커서는 유지하지 않는다.
 - 이력 화면에서 취소에 성공하면 `selected`를 그 기록으로 둔 이력 화면으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패해도 같은 화면으로 redirect하고 메시지를 보여 준다(flash).
 - 이 redirect는 취소 전의 필터와 커서(`from`, `to`, `medicationId`, `status`, `cursor`)를 유지한다. 상세는 현재 목록의 조회 결과에서 꺼내므로, 조건이 바뀌면 취소한 기록이 결과에서 빠져 상세가 사라지기 때문. 취소 폼이 현재 조회 조건을 함께 보낸다.
+
+### 5. React 화면
+
+- 같은 repo의 `frontend/`에 Vite + React + TypeScript로 만든다. 화면 컨트롤러 없이 기존 `/api`만 호출한다.
+- 스타일은 Tailwind CSS로 입힌다. 화면 데이터는 페이지에서 `useEffect`로 불러오고, 서버 데이터 라이브러리는 쓰지 않는다. 화면끼리 공유하는 상태는 로그인 사용자(Context)뿐이다.
+- API 경로와 응답 타입은 도메인별 모듈(`api/auth.ts`, `api/inventory.ts` …)에 두고, 페이지는 경로 문자열을 직접 쓰지 않는다.
+
+**경로**
+
+- Thymeleaf와 함께 동작하는 동안 React는 `/app/**`에 둔다. 최상위 경로(`/`, `/login`, `/ships/**` 등)는 Thymeleaf가 쓰고 있다. v0.6.2에서 Thymeleaf를 지우며 최상위로 옮긴다(Vite `base`, 라우터 `basename`, fallback 경로).
+- React 화면 경로는 Thymeleaf 화면 경로(6.1) 앞에 `/app`을 붙인 구조를 따른다. 예: `/app/login`, `/app/ships/{shipId}/inventory`.
+- Spring은 빌드 결과를 정적 파일로 서빙하고, 파일이 아닌 `/app/**` 요청(점이 없는 경로)은 `/app/index.html`로 forward해 새로고침·주소 직접 입력에도 React 라우터가 화면을 고르게 한다.
+- `/app/**`는 보안 필터에서 누구나 접근하게 둔다. 화면 껍데기에는 데이터가 없고, 데이터는 `/api`가 권한을 판정한다. 화면의 미로그인·역할 판정은 React가 `/api/auth/me` 결과로 한다. v0.6.2에서 최상위로 옮긴 뒤에도 `/api/**`가 아닌 화면 경로는 같은 이유로 누구나 접근하게 둔다.
+
+**인증, CSRF**
+
+- 앱이 시작하면 `GET /api/auth/me`를 부른다. 200이면 사용자를 상태로 들고 역할별 메뉴를 그리고, 401이면 로그인 화면으로 간다. 이 요청으로 `XSRF-TOKEN` 쿠키도 받는다(2.1).
+- 쓰기 요청은 매번 `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더에 담는다. 로그인 뒤 토큰이 바뀌므로 값을 저장해 두지 않는다.
+- 아직 옮기지 않은 화면은 메뉴에서 라우터가 아니라 일반 링크로 Thymeleaf 화면(6.1)에 보낸다. 세션을 같이 쓰므로 로그인이 유지된다.
+- API 호출은 한 곳(`fetch` 래퍼)에 모아 헤더, JSON 변환, 401 처리(로그인 화면으로 이동)를 한다. 400 `fieldErrors`, 409 추가 필드는 화면이 받아 표시한다.
+- 사용 화면은 폼을 열 때 `crypto.randomUUID()`로 `Idempotency-Key`를 만들고, 같은 제출을 다시 보낼 때 같은 키를 쓴다. 성공하거나 입력을 바꾸면 새 키를 만든다.
+
+**목록**
+
+- 커서 응답(3.1)으로 무한 스크롤한다. 목록 끝이 보이면 `nextCursor`로 다음 목록을 받아 붙이고, `hasNext:false`면 멈춘다. 필터가 바뀌면 목록을 비우고 처음부터 조회한다.
+
+**개발, 빌드, 배포**
+
+- 로컬 개발은 Vite dev server(5173)에서 하고, `/api` 요청은 proxy로 Spring(8080)에 넘긴다. 쿠키는 포트를 구분하지 않으므로 세션·CSRF 쿠키가 그대로 동작한다.
+- 배포 이미지는 Dockerfile 멀티 스테이지로 만든다. node 단계에서 `frontend/`를 빌드하고, Gradle 단계는 그 결과를 `src/main/resources/static/app`에 복사해 둔 뒤 jar를 만든다. Gradle 빌드에는 node 작업을 넣지 않는다. 이미지 하나에 화면과 API가 함께 들어가 같은 출처가 된다. 복사 위치는 gitignore한다.
+- 배포 환경은 없지만 배포한다고 가정하고, 로컬 컨테이너(`compose`의 `app`)로 같은 출처 동작을 확인한다.
+
+**E2E**
+
+- `frontend/e2e`에 Playwright로 둔다. 흐름은 `requirements.md` 6.3.
+- 대상은 로컬 개발 환경(Vite dev server + `local` 프로파일 Spring)이다. seed의 의무사관 계정(`officer_1`)을 쓰기 위함. 로컬 컨테이너는 prod 프로파일이라 seed가 없다.
+- DB를 되돌리지 않으므로 실행할 때마다 데이터가 쌓인다. 로트 번호에 실행 시각을 붙여 중복(409)을 피하고, 유효기한은 실제 오늘 기준으로 계산한다(서버 `Clock`이 고정되지 않음).
+- CI에서는 돌리지 않는다. PR을 올리기 전에 로컬에서 실행한다.

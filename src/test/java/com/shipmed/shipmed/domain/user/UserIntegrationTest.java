@@ -33,6 +33,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -277,13 +278,13 @@ class UserIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder updateEmailRequest(Long userId, String email) {
-		return patch("/api/users/{userId}/email", userId)
+		return patch("/api/users/{userId}/email", userId).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\"}".formatted(email));
 	}
 
 	private MockHttpServletRequestBuilder createRequest(String body) {
-		return post("/api/users").contentType(MediaType.APPLICATION_JSON).content(body).with(user(admin));
+		return post("/api/users").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body).with(user(admin));
 	}
 
 	private static String body(String loginId, String role, String password, Long shipId) {
