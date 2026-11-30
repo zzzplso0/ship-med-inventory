@@ -1,3 +1,13 @@
+FROM node:24-alpine AS frontend
+
+WORKDIR /build/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM eclipse-temurin:17-jdk AS builder
 
 WORKDIR /app
@@ -10,6 +20,7 @@ COPY settings.gradle .
 RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
 
 COPY src src
+COPY --from=frontend /build/src/main/resources/static/app src/main/resources/static/app
 
 RUN ./gradlew build -x test --no-daemon
 
