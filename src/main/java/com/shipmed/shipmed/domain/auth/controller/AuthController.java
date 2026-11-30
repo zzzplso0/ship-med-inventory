@@ -10,10 +10,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 @RequiredArgsConstructor
 @RequestMapping("/api/auth")
@@ -24,7 +22,10 @@ public class AuthController {
     private final LoginSessionManager loginSessionManager;
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
+    public LoginResponse login(@Valid @RequestBody LoginRequest request,
+                               HttpServletRequest httpServletRequest,
+                               HttpServletResponse httpServletResponse)
+    {
         Authentication authentication = authService.login(request);
 
         loginSessionManager.saveContext(authentication, httpServletRequest, httpServletResponse);
@@ -33,7 +34,15 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public void logout(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, Authentication authentication) {
+    public void logout(HttpServletRequest httpServletRequest,
+                       HttpServletResponse httpServletResponse,
+                       Authentication authentication)
+    {
         loginSessionManager.logout(authentication, httpServletRequest, httpServletResponse);
+    }
+
+    @GetMapping("/me")
+    public LoginResponse me(@AuthenticationPrincipal CustomUserDetails customUserDetails) {
+        return LoginResponse.from(customUserDetails);
     }
 }

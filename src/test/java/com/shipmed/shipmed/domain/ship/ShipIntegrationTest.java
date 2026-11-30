@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -170,7 +171,7 @@ class ShipIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder createRequest(String body) {
-		return post("/api/ships").contentType(MediaType.APPLICATION_JSON).content(body);
+		return post("/api/ships").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
 	}
 
 	private CustomUserDetails principal(Long userId, Role role, Ship ship) {

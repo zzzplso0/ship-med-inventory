@@ -1,5 +1,6 @@
 package com.shipmed.shipmed.global.config;
 
+import com.shipmed.shipmed.global.security.filter.CsrfCookieFilter;
 import com.shipmed.shipmed.global.security.handler.CustomAccessDeniedHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +16,9 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -30,7 +34,7 @@ public class SecurityConfig {
                                                    AuthenticationEntryPoint entryPoint,
                                                    CustomAccessDeniedHandler customAccessDeniedHandler) throws Exception {
         http
-            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
+            .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository()))
             .authorizeHttpRequests(auth -> auth
                     // Controller
                     .requestMatchers(HttpMethod.GET, "/login").permitAll()
@@ -72,6 +76,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/ships/*/usages").hasRole("MEDICAL_OFFICER")
                     .requestMatchers(HttpMethod.POST, "/api/usages/*/cancellation").hasRole("MEDICAL_OFFICER")
 
+                    .requestMatchers("/app/**").permitAll()
+
                     // 그 외 조회와 로그아웃.
                     .anyRequest().authenticated())
 
@@ -85,9 +91,16 @@ public class SecurityConfig {
             )
 
             // 로그아웃은 controller에서 처리.
-            .logout(AbstractHttpConfigurer::disable);
+            .logout(AbstractHttpConfigurer::disable)
+
+            .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse(); // JS가 읽을 수 있어야 함.
     }
 
     @Bean

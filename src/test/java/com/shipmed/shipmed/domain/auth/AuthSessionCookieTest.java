@@ -37,19 +37,36 @@ class AuthSessionCookieTest {
 	@Test
 	@DisplayName("로그인은 세션 쿠키를 발급하고, 로그아웃하면 그 쿠키로 접근할 수 없다")
 	void givenLogin_whenLogoutWithCookie_thenCookieNoLongerWorks() throws Exception {
+		// 쓰기 요청은 CSRF 토큰이 필요하다. 첫 GET 응답의 쿠키를 헤더에 담는다.
+		String token = cookieValue(send(request("/api/auth/me").GET()), "XSRF-TOKEN");
+
 		String body = "{\"loginId\":\"%s\",\"password\":\"%s\"}".formatted(loginId, password);
 		HttpResponse<String> login = send(request("/api/auth/login")
 				.header("Content-Type", "application/json")
+				.header("Cookie", "XSRF-TOKEN=" + token)
+				.header("X-XSRF-TOKEN", token)
 				.POST(HttpRequest.BodyPublishers.ofString(body)));
 
 		assertThat(login.statusCode()).isEqualTo(200);
-		String cookie = login.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
-		assertThat(cookie).startsWith("JSESSIONID=");
+		String session = "JSESSIONID=" + cookieValue(login, "JSESSIONID");
+		String newToken = cookieValue(login, "XSRF-TOKEN");
 
-		assertThat(send(request("/api/ships").header("Cookie", cookie).GET()).statusCode()).isEqualTo(200);
-		assertThat(send(request("/api/auth/logout").header("Cookie", cookie)
+		assertThat(send(request("/api/ships").header("Cookie", session).GET()).statusCode()).isEqualTo(200);
+		assertThat(send(request("/api/auth/logout")
+				.header("Cookie", session + "; XSRF-TOKEN=" + newToken)
+				.header("X-XSRF-TOKEN", newToken)
 				.POST(HttpRequest.BodyPublishers.noBody())).statusCode()).isEqualTo(200);
-		assertThat(send(request("/api/ships").header("Cookie", cookie).GET()).statusCode()).isEqualTo(401);
+		assertThat(send(request("/api/ships").header("Cookie", session).GET()).statusCode()).isEqualTo(401);
+	}
+
+	// Set-Cookie 중 이름이 같고 값이 있는 마지막 쿠키의 값. 로그인 응답에는 기존 CSRF 토큰을 지우는 빈 쿠키도 있다.
+	private String cookieValue(HttpResponse<String> response, String name) {
+		return response.headers().allValues("Set-Cookie").stream()
+				.map(header -> header.split(";")[0])
+				.filter(cookie -> cookie.startsWith(name + "=") && cookie.length() > name.length() + 1)
+				.map(cookie -> cookie.substring(name.length() + 1))
+				.reduce((first, second) -> second)
+				.orElseThrow();
 	}
 
 	private HttpRequest.Builder request(String path) {

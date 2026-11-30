@@ -30,6 +30,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -185,7 +186,7 @@ class StockRequirementIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder putRequest(Long shipId, Long medicationId, String body) {
-		return put("/api/ships/" + shipId + "/requirements/" + medicationId)
+		return put("/api/ships/" + shipId + "/requirements/" + medicationId).with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(body).with(user(admin));
 	}
 
