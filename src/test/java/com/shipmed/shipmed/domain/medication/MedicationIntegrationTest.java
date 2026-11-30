@@ -29,6 +29,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -146,7 +147,7 @@ class MedicationIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder createRequest(String body) {
-		return post("/api/medications").contentType(MediaType.APPLICATION_JSON).content(body);
+		return post("/api/medications").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
 	}
 
 	private CustomUserDetails principal(Long userId, Role role, Ship ship) {

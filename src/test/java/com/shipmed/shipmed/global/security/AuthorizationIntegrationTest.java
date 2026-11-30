@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,11 +66,11 @@ class AuthorizationIntegrationTest {
 	@Test
 	@DisplayName("의무사관이 관리자 API를 호출하면 403")
 	void givenOfficer_whenCallAdminApi_thenReturns403() throws Exception {
-		expectAccessDenied(post("/api/users"), officerOfShip1);
+		expectAccessDenied(post("/api/users").with(csrf()), officerOfShip1);
 		expectAccessDenied(get("/api/users"), officerOfShip1);
-		expectAccessDenied(post("/api/ships"), officerOfShip1);
-		expectAccessDenied(post("/api/medications"), officerOfShip1);
-		expectAccessDenied(put("/api/ships/1/requirements/1"), officerOfShip1);
+		expectAccessDenied(post("/api/ships").with(csrf()), officerOfShip1);
+		expectAccessDenied(post("/api/medications").with(csrf()), officerOfShip1);
+		expectAccessDenied(put("/api/ships/1/requirements/1").with(csrf()), officerOfShip1);
 	}
 
 	@Test
@@ -77,7 +78,7 @@ class AuthorizationIntegrationTest {
 	void givenAdmin_whenCallOfficerApi_thenReturns403() throws Exception {
 		expectAccessDenied(jsonPost("/api/ships/1/lots", VALID_BODY), admin);
 		expectAccessDenied(jsonPost("/api/ships/1/usages", VALID_BODY), admin);
-		expectAccessDenied(post("/api/usages/1/cancellation"), admin);
+		expectAccessDenied(post("/api/usages/1/cancellation").with(csrf()), admin);
 	}
 
 	@Test
@@ -117,7 +118,7 @@ class AuthorizationIntegrationTest {
 	}
 
 	private MockHttpServletRequestBuilder jsonPost(String url, String body) {
-		return post(url).contentType(MediaType.APPLICATION_JSON).content(body);
+		return post(url).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
 	}
 
 	private CustomUserDetails principal(Long userId, Role role, Ship ship) {

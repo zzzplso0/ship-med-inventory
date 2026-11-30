@@ -249,3 +249,5 @@ gradle-app.setting
 ### Gradle Patch ###
 # Java heap dump
 *.hprof
+### React build ###
+src/main/resources/static/app/

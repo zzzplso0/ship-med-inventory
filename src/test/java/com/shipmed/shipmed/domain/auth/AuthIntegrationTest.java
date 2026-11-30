@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -104,7 +106,7 @@ class AuthIntegrationTest {
 	@ValueSource(strings = {"{\"password\":\"Abc123!@\"}", "{\"loginId\":\"officer_1\"}"})
 	@DisplayName("필수값이 없으면 400")
 	void givenMissingField_whenLogin_thenReturns400(String body) throws Exception {
-		mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+		mockMvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error").value("INVALID_INPUT"));
 	}
@@ -116,7 +118,7 @@ class AuthIntegrationTest {
 		MockHttpSession session = loginSession(LOGIN_ID, PASSWORD);
 
 		mockMvc.perform(get("/api/ships").session(session)).andExpect(status().isOk());
-		mockMvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isOk());
+		mockMvc.perform(post("/api/auth/logout").with(csrf()).session(session)).andExpect(status().isOk());
 
 		mockMvc.perform(get("/api/ships").session(session)).andExpect(status().isUnauthorized());
 	}
@@ -124,7 +126,40 @@ class AuthIntegrationTest {
 	@Test
 	@DisplayName("로그인하지 않고 로그아웃하면 401")
 	void givenNotLoggedIn_whenLogout_thenReturns401() throws Exception {
-		mockMvc.perform(post("/api/auth/logout"))
+		mockMvc.perform(post("/api/auth/logout").with(csrf()))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+	}
+
+	// 현재 사용자
+	@Test
+	@DisplayName("로그인한 의무사관을 조회하면 계정 정보와 소속 선박을 응답한다")
+	void givenLoggedInOfficer_whenGetMe_thenReturnsUser() throws Exception {
+		MockHttpSession session = loginSession(LOGIN_ID, PASSWORD);
+
+		mockMvc.perform(get("/api/auth/me").session(session))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.userId").value(officer.getId()))
+				.andExpect(jsonPath("$.loginId").value(LOGIN_ID))
+				.andExpect(jsonPath("$.role").value("MEDICAL_OFFICER"))
+				.andExpect(jsonPath("$.shipId").value(ship.getId()));
+	}
+
+	@Test
+	@DisplayName("관리자를 조회하면 소속 선박은 null")
+	void givenLoggedInAdmin_whenGetMe_thenShipIdIsNull() throws Exception {
+		MockHttpSession session = loginSession(adminLoginId, adminPassword);
+
+		mockMvc.perform(get("/api/auth/me").session(session))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.role").value("ADMIN"))
+				.andExpect(jsonPath("$.shipId").value(nullValue()));
+	}
+
+	@Test
+	@DisplayName("로그인하지 않고 조회하면 401")
+	void givenNotLoggedIn_whenGetMe_thenReturns401() throws Exception {
+		mockMvc.perform(get("/api/auth/me"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
 	}
@@ -147,7 +182,7 @@ class AuthIntegrationTest {
 		MockHttpSession adminSession = loginSession(adminLoginId, adminPassword);
 		String body = "{\"loginId\":\"officer_2\",\"email\":\"officer2@example.com\",\"name\":\"이름\",\"role\":\"MEDICAL_OFFICER\",\"password\":\"%s\",\"shipId\":%d}"
 				.formatted(PASSWORD, ship.getId());
-		mockMvc.perform(post("/api/users").contentType(MediaType.APPLICATION_JSON).content(body).session(adminSession))
+		mockMvc.perform(post("/api/users").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body).session(adminSession))
 				.andExpect(status().isCreated());
 
 		MockHttpSession session = loginSession("officer_2", PASSWORD);
@@ -169,6 +204,6 @@ class AuthIntegrationTest {
 
 	private ResultActions login(String loginId, String password) throws Exception {
 		String body = "{\"loginId\":\"%s\",\"password\":\"%s\"}".formatted(loginId, password);
-		return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body));
+		return mockMvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 }

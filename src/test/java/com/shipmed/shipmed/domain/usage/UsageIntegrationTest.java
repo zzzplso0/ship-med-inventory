@@ -45,6 +45,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -275,7 +276,7 @@ class UsageIntegrationTest {
 		StockLot lotA = saveLot("A", 100, "2027-01-31");
 		StockLot lotB = saveLot("B", 30, "2026-08-31");
 		Long usageId = use(officer1, KEY, 40);
-		mockMvc.perform(post("/api/ships/" + ship.getId() + "/lots/" + lotB.getId() + "/disposal")
+		mockMvc.perform(post("/api/ships/" + ship.getId() + "/lots/" + lotB.getId() + "/disposal").with(csrf())
 						.contentType(MediaType.APPLICATION_JSON).content("""
 								{"reason":"파손"}
 								""")
@@ -382,7 +383,7 @@ class UsageIntegrationTest {
 				{"reason":"%s"}
 				""".formatted(reason);
 
-		return post("/api/usages/" + usageId + "/cancellation")
+		return post("/api/usages/" + usageId + "/cancellation").with(csrf())
 				.contentType(MediaType.APPLICATION_JSON).content(body)
 				.with(user(CustomUserDetails.from(user)));
 	}
@@ -392,7 +393,7 @@ class UsageIntegrationTest {
 				{"medicationId":%d,"quantity":%d}
 				""".formatted(medicationId, quantity);
 
-		return post("/api/ships/" + ship.getId() + "/usages")
+		return post("/api/ships/" + ship.getId() + "/usages").with(csrf())
 				.header("Idempotency-Key", key)
 				.contentType(MediaType.APPLICATION_JSON).content(body)
 				.with(user(CustomUserDetails.from(officer1)));
