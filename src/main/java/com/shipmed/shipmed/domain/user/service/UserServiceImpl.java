@@ -12,15 +12,17 @@ import com.shipmed.shipmed.domain.user.exception.UserDuplicateException;
 import com.shipmed.shipmed.domain.user.exception.UserEmailDuplicateException;
 import com.shipmed.shipmed.domain.user.exception.UserNotFoundException;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -118,9 +120,11 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public PageResponse<UserDto> getAllUsers(PageQuery pageQuery) {
-        Page<User> users = userRepository.findAll(pageQuery.toPageable());
+    public CursorResponse<UserDto> getAllUsers(IdCursor after, int size) {
+        Long standard = (after == null) ? 0L : after.id();
 
-        return PageResponse.from(users.map(userMapper::toDto));
+        List<User> users = userRepository.findByIdGreaterThanOrderByIdAsc(standard, Limit.of(size + 1));
+
+        return CursorResponse.of(users, size, user -> new IdCursor(user.getId())).map(userMapper::toDto);
     }
 }

@@ -10,6 +10,8 @@ import com.shipmed.shipmed.global.security.principal.CustomUserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -95,8 +98,8 @@ class ShipIntegrationTest {
 
 	// 목록
 	@Test
-	@DisplayName("파라미터가 없으면 첫 페이지 20개를 id 오름차순으로 응답")
-	void givenNoPageParameters_whenGetShips_thenReturnsFirst20SortedById() throws Exception {
+	@DisplayName("파라미터가 없으면 처음 20개를 id 오름차순으로 응답하고 다음 커서를 준다")
+	void givenNoParameters_whenGetShips_thenReturnsFirst20SortedByIdAndNextCursor() throws Exception {
 		List<Ship> ships = saveShips();
 
 		mockMvc.perform(get("/api/ships").with(user(admin)))
@@ -105,49 +108,51 @@ class ShipIntegrationTest {
 				.andExpect(jsonPath("$.content[0].id").value(ships.get(0).getId()))
 				.andExpect(jsonPath("$.content[0].name").value("선박1"))
 				.andExpect(jsonPath("$.content[19].id").value(ships.get(19).getId()))
-				.andExpect(jsonPath("$.page").value(0))
-				.andExpect(jsonPath("$.size").value(20))
-				.andExpect(jsonPath("$.totalElements").value(25))
-				.andExpect(jsonPath("$.totalPages").value(2))
-				.andExpect(jsonPath("$.hasNext").value(true));
+				.andExpect(jsonPath("$.hasNext").value(true))
+				.andExpect(jsonPath("$.nextCursor").isString());
 	}
 
 	@Test
-	@DisplayName("마지막 페이지는 남은 개수만 응답하고 hasNext는 false")
-	void givenLastPage_whenGetShips_thenReturnsRemainingAndNoNext() throws Exception {
-		saveShips();
+	@DisplayName("nextCursor로 요청하면 이어지는 나머지를 응답하고 마지막이면 hasNext는 false, nextCursor는 null")
+	void givenNextCursor_whenGetShips_thenReturnsRemainingAndNoNext() throws Exception {
+		List<Ship> ships = saveShips();
+		String first = mockMvc.perform(get("/api/ships").with(user(admin)))
+				.andReturn().getResponse().getContentAsString();
+		String nextCursor = JsonPath.read(first, "$.nextCursor");
 
-		mockMvc.perform(get("/api/ships").param("page", "1").with(user(admin)))
+		mockMvc.perform(get("/api/ships").param("cursor", nextCursor).with(user(admin)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.content.length()").value(5))
-				.andExpect(jsonPath("$.hasNext").value(false));
+				.andExpect(jsonPath("$.content[0].id").value(ships.get(20).getId()))
+				.andExpect(jsonPath("$.content[4].id").value(ships.get(24).getId()))
+				.andExpect(jsonPath("$.hasNext").value(false))
+				.andExpect(jsonPath("$.nextCursor").value(nullValue()));
 	}
 
-	@Test
-	@DisplayName("page 상한은 500이 아니라 200과 빈 content")
-	void givenMaxPage_whenGetShips_thenReturns200AndEmptyContent() throws Exception {
-		saveShips();
-
-		mockMvc.perform(get("/api/ships").param("page", "21474836").param("size", "100").with(user(admin)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.content.length()").value(0))
-				.andExpect(jsonPath("$.hasNext").value(false));
-	}
-
-	@Test
-	@DisplayName("범위를 벗어난 page는 400")
-	void givenOutOfRangePage_whenGetShips_thenReturns400() throws Exception {
-		mockMvc.perform(get("/api/ships").param("page", "-1").with(user(admin)))
+	@ParameterizedTest
+	@ValueSource(strings = {"0", "101"})
+	@DisplayName("범위를 벗어난 size는 400")
+	void givenOutOfRangeSize_whenGetShips_thenReturns400(String size) throws Exception {
+		mockMvc.perform(get("/api/ships").param("size", size).with(user(admin)))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.error").value("INVALID_INPUT"));
+				.andExpect(jsonPath("$.fieldErrors.size").exists());
 	}
 
 	@Test
-	@DisplayName("숫자가 아닌 page의 오류 메시지에 내부 타입 정보를 노출하지 않는다")
-	void givenNonNumericPage_whenGetShips_thenHidesTypeInfoInMessage() throws Exception {
-		mockMvc.perform(get("/api/ships").param("page", "abc").with(user(admin)))
+	@DisplayName("숫자가 아닌 size의 오류 메시지에 내부 타입 정보를 노출하지 않는다")
+	void givenNonNumericSize_whenGetShips_thenHidesTypeInfoInMessage() throws Exception {
+		mockMvc.perform(get("/api/ships").param("size", "abc").with(user(admin)))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.fieldErrors.page").value("형식이 올바르지 않습니다."));
+				.andExpect(jsonPath("$.fieldErrors.size").value("형식이 올바르지 않습니다."));
+	}
+
+	@Test
+	@DisplayName("형식이 틀린 cursor는 400")
+	void givenMalformedCursor_whenGetShips_thenReturns400() throws Exception {
+		mockMvc.perform(get("/api/ships").param("cursor", "abc").with(user(admin)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("INVALID_INPUT"))
+				.andExpect(jsonPath("$.fieldErrors.cursor").exists());
 	}
 
 	@Test

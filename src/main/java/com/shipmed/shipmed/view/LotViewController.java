@@ -1,12 +1,14 @@
 package com.shipmed.shipmed.view;
 
+import com.shipmed.shipmed.domain.stock.dto.request.LotCursor;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotDisposalRequest;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotListQuery;
 import com.shipmed.shipmed.domain.stock.dto.response.StockLotDisposalDto;
 import com.shipmed.shipmed.domain.stock.dto.response.StockLotDto;
 import com.shipmed.shipmed.domain.stock.service.StockLotService;
 import com.shipmed.shipmed.global.exception.BusinessException;
-import com.shipmed.shipmed.global.request.PageQuery;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
 import com.shipmed.shipmed.global.security.principal.CustomUserDetails;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -71,10 +73,11 @@ public class LotViewController {
     // 관리자는 모든 선박, 의무사관은 소속 선박만(인터셉터). 없는 선박은 404 화면.
     @GetMapping("/list")
     public String list(@PathVariable Long shipId, @ModelAttribute("query") StockLotListQuery query,
-                       @Valid @ModelAttribute PageQuery pageQuery, Model model) {
+                       @Valid @ModelAttribute CursorQuery cursorQuery, Model model) {
+        LotCursor after = CursorCodec.decode(cursorQuery.cursor(), LotCursor.class);
         model.addAttribute("shipId", shipId);
-        model.addAttribute("lots", stockLotService.getLots(shipId, query, pageQuery));
-        // 페이지를 넘겨도 필터가 유지되도록 필터를 담은 목록 경로를 넘긴다.
+        model.addAttribute("lots", stockLotService.getLots(shipId, query, after, cursorQuery.size()));
+        // 다음 목록으로 넘어가도 필터가 유지되도록 필터를 담은 목록 경로를 넘긴다.
         model.addAttribute("pageUrl", UriComponentsBuilder.fromPath("/ships/{shipId}/lots/list")
                 .queryParamIfPresent("medicationId", Optional.ofNullable(query.medicationId()))
                 .queryParamIfPresent("status", Optional.ofNullable(query.status()))

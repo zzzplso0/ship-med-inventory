@@ -129,8 +129,8 @@ class MedicationIntegrationTest {
 
 	// 목록
 	@Test
-	@DisplayName("의무사관도 약품 목록을 페이지 응답으로 조회할 수 있다")
-	void givenOfficer_whenGetMedications_thenReturnsPageResponse() throws Exception {
+	@DisplayName("의무사관도 약품 목록을 커서 응답으로 조회할 수 있다")
+	void givenOfficer_whenGetMedications_thenReturnsCursorResponse() throws Exception {
 		Medication first = medicationRepository.save(new Medication("약품1", "진통제", "정"));
 		medicationRepository.save(new Medication("약품2", null, "병"));
 
@@ -141,8 +141,8 @@ class MedicationIntegrationTest {
 				.andExpect(jsonPath("$.content[0].name").value("약품1"))
 				.andExpect(jsonPath("$.content[0].category").value("진통제"))
 				.andExpect(jsonPath("$.content[0].unit").value("정"))
-				.andExpect(jsonPath("$.totalElements").value(2))
-				.andExpect(jsonPath("$.hasNext").value(true));
+				.andExpect(jsonPath("$.hasNext").value(true))
+				.andExpect(jsonPath("$.nextCursor").isString());
 	}
 
 	private MockHttpServletRequestBuilder createRequest(String body) {

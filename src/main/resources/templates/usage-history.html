@@ -48,15 +48,15 @@
                 <span th:case="*">정상</span>
             </td>
             <td th:text="${usage.userName}"></td>
-            <!-- 상세는 현재 페이지 결과에서 꺼내므로 필터·페이지를 그대로 둔다. -->
-            <td><a th:href="@{${pageUrl}(page=${history.page}, size=${history.size}, selected=${usage.usageId})}">보기</a></td>
+            <!-- 상세는 현재 목록 결과에서 꺼내므로 필터·커서를 그대로 둔다. -->
+            <td><a th:href="@{${pageUrl}(cursor=${cursorQuery.cursor}, selected=${usage.usageId})}">보기</a></td>
         </tr>
         <tr th:if="${history.content.isEmpty()}">
             <td colspan="7">사용 기록이 없습니다.</td>
         </tr>
         </tbody>
     </table>
-    <nav th:replace="~{fragments/layout :: pagination(${history}, ${pageUrl})}"></nav>
+    <nav th:replace="~{fragments/layout :: next(${history}, ${pageUrl})}"></nav>
 
     <section th:if="${selectedUsage}" th:with="usage=${selectedUsage}">
         <h2 th:text="|사용 #${usage.usageId} 상세|">상세</h2>
@@ -94,13 +94,12 @@
             <form th:if="${usage.status.name() == 'ACTIVE' and usage.userId == #authentication.principal.userId}"
                   th:action="@{/ships/{shipId}/usages/{usageId}/cancellation(shipId=${shipId}, usageId=${usage.usageId})}"
                   method="post">
-                <!-- 취소 후 같은 조건의 이력 화면으로 돌아가도록 현재 필터·페이지를 함께 보낸다(design 6.4). -->
+                <!-- 취소 후 같은 조건의 이력 화면으로 돌아가도록 현재 필터·커서를 함께 보낸다(design 6.4). -->
                 <input type="hidden" name="from" th:value="${query.from}">
                 <input type="hidden" name="to" th:value="${query.to}">
                 <input type="hidden" name="medicationId" th:value="${query.medicationId}">
                 <input type="hidden" name="status" th:value="${query.status}">
-                <input type="hidden" name="page" th:value="${history.page}">
-                <input type="hidden" name="size" th:value="${history.size}">
+                <input type="hidden" name="cursor" th:value="${cursorQuery.cursor}">
                 <p>
                     <label for="reason">취소 사유</label>
                     <input type="text" id="reason" name="reason" maxlength="255">

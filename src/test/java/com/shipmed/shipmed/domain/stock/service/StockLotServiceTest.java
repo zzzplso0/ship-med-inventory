@@ -21,7 +21,6 @@ import com.shipmed.shipmed.domain.stock.repository.StockLotRepository;
 import com.shipmed.shipmed.domain.user.entity.Role;
 import com.shipmed.shipmed.domain.user.entity.User;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -160,7 +159,7 @@ class StockLotServiceTest {
 		void givenNoShip_whenGetLots_thenThrowsShipNotFound() {
 			given(shipRepository.existsById(SHIP_ID)).willReturn(false);
 
-			assertThatThrownBy(() -> stockLotService.getLots(SHIP_ID, new StockLotListQuery(null, null), new PageQuery(null, null)))
+			assertThatThrownBy(() -> stockLotService.getLots(SHIP_ID, new StockLotListQuery(null, null), null, 20))
 					.isInstanceOf(ShipNotFoundException.class);
 			verifyNoInteractions(stockLotQueryMapper);
 		}

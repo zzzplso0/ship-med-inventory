@@ -30,7 +30,6 @@
     </section>
 
     <h2>약품 목록</h2>
-    <p th:text="|총 ${medications.totalElements}개|"></p>
     <table>
         <thead>
         <tr>
@@ -52,7 +51,7 @@
         </tr>
         </tbody>
     </table>
-    <nav th:replace="~{fragments/layout :: pagination(${medications}, '/medications')}"></nav>
+    <nav th:replace="~{fragments/layout :: next(${medications}, '/medications')}"></nav>
 </main>
 </body>
 </html>
