@@ -123,7 +123,7 @@ CREATE TABLE tb_usage_lot_allocation (              -- 사용-로트 분배(appe
 CREATE INDEX idx_alloc_lot ON tb_usage_lot_allocation (lot_id);
 CREATE INDEX idx_usage_ship_med  ON tb_usage_record (ship_id, medication_id);
 CREATE INDEX idx_usage_user_time ON tb_usage_record (user_id, used_at);
-CREATE INDEX idx_usage_ship_time ON tb_usage_record (ship_id, used_at);  -- V2. 사용 이력의 선박별 시간순 조회
+CREATE INDEX idx_usage_ship_time ON tb_usage_record (ship_id, used_at, id);  -- V2, V6. 사용 이력의 선박별 시간순 조회와 커서
 CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건과 일치하는 부분 인덱스
   ON tb_stock_lot (ship_id, medication_id, expiry_date, received_at, id)
   WHERE status = 'ACTIVE';
@@ -146,6 +146,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - V3: `tb_user.email`(NULL 허용) + `uq_user_email`. 기존 계정은 빈 값으로 남음.
 - V4: Spring Batch 메타데이터 테이블(`BATCH_*`). `spring-batch-core`의 `schema-postgresql.sql`을 그대로 옮김. 앱 기동 시 자동 생성(`spring.batch.jdbc.initialize-schema`)은 끔.
 - V5: `tb_user.email SET NOT NULL`. 모든 계정에 이메일을 채운 뒤 별도 배포로 적용(확장 후 축소, decisions 부차 28번). 빈 값이 남아 있으면 마이그레이션이 실패해 서버가 시작되지 않음.
+- V6: `idx_usage_ship_time`을 지우고 `(ship_id, used_at, id)`로 다시 만듦. 사용 이력 커서 조건 `(used_at, id) < (?, ?)`와 정렬을 인덱스로 처리하기 위함(3.1).
 
 ---
 
@@ -173,7 +174,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
     - 로그인, 역할: 보안 필터(`authorizeHttpRequests`).
     - 소속 선박: `ShipAccessInterceptor`(`HandlerInterceptor`의 `preHandle`). `@Valid`는 컨트롤러 인자를 만들 때 실행되므로 서비스나 `@PreAuthorize`에서 판정하면 400이 403보다 먼저 나감.
         - `/api/ships/{shipId}/**`와 화면의 `/ships/{shipId}/**` 중 컨트롤러에 매핑된 요청만 판정하며, 없는 경로는 404. 인터셉터가 경로 변수 이름으로 값을 읽으므로 선박 API와 화면의 경로 변수는 `shipId`로 통일.
-    - 형식 검증: 컨트롤러의 `@Valid` 등. 필수값 누락, 길이 초과, 비밀번호 규칙, 계정의 역할과 `shipId` 조합, 수량 0/음수, 잘못된 JSON, `Idempotency-Key` 형식, `page`·`size` 범위.
+    - 형식 검증: 컨트롤러의 `@Valid` 등. 필수값 누락, 길이 초과, 비밀번호 규칙, 계정의 역할과 `shipId` 조합, 수량 0/음수, 잘못된 JSON, `Idempotency-Key` 형식, `cursor` 형식·`size` 범위.
     - 대상 존재, 규칙 검증, 비즈니스 규칙: 서비스. 규칙 검증은 `EXPIRED_ON_ARRIVAL`, `RECEIVED_AT_IN_FUTURE`처럼 `Clock`이나 도메인 규칙이 필요한 것.
 
 ## 3. API 설계
@@ -207,19 +208,34 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 
 **목록 조회 공통**
 
-`GET /api/users`, `GET /api/ships`, `GET /api/medications`, `GET /api/ships/{shipId}/requirements`, `GET /api/ships/{shipId}/lots`, `GET /api/ships/{shipId}/usages`는 같은 페이지 응답을 쓴다. 재고 현황은 집계 결과라 적용하지 않는다. 값의 범위와 기본값은 `requirements.md` 4장.
+`GET /api/users`, `GET /api/ships`, `GET /api/medications`, `GET /api/ships/{shipId}/requirements`, `GET /api/ships/{shipId}/lots`, `GET /api/ships/{shipId}/usages`는 같은 커서 응답을 쓴다. 재고 현황은 집계 결과라 적용하지 않는다. 값의 범위와 기본값은 `requirements.md` 4장.
 
 ```markdown
 요청:
-	?page=0&size=20
+	?cursor=&size=20 // cursor는 앞 응답의 nextCursor. 생략하거나 비우면 처음부터
 200:
-	{ content:[ ... ], page, size, totalElements, totalPages, hasNext }
+	{ content:[ ... ], nextCursor, hasNext } // 마지막이면 nextCursor:null, hasNext:false
+400:
+	{ error:"INVALID_INPUT", fieldErrors:{ cursor:"..." } } // 형식이 틀린 커서
 ```
 
-- 조회는 JPA로 한다. MyBatis는 재고 현황 같은 집계와 복잡한 조회에만 쓴다. 로트 목록과 사용 이력은 선택 필터와 여러 테이블 조인이 있어 MyBatis로 한다.
-- 로트 목록(FEFO)과 사용 이력(`used_at`·`id` 내림차순)은 `PageQuery`의 `id` 오름차순 대신 각자의 정렬을 쓴다. `page`, `size` 검증은 같다.
-- 범위를 벗어난 값을 조용히 보정하지 않도록 `Pageable` 자동 변환 대신 `page`, `size`를 `PageQuery`와 `@Valid @ModelAttribute`로 받아 검증한다. 기본값, 범위, 정렬은 `PageQuery`에 모은다.
-- Spring의 `Page`를 그대로 직렬화하지 않고 전용 `PageResponse`로 응답한다.
+| 목록      | 정렬 키(커서 내용)                                   | 다음 행 조건                                      |
+|-----------|------------------------------------------------------|---------------------------------------------------|
+| 계정      | `id` 오름차순 `{ id }`                               | `id > ?`                                          |
+| 선박      | `id` 오름차순 `{ id }`                               | `id > ?`                                          |
+| 약품      | `id` 오름차순 `{ id }`                               | `id > ?`                                          |
+| 비치 기준 | 비치 기준 `id` 오름차순 `{ id }`                     | `id > ?`                                          |
+| 로트      | FEFO `{ expiryDate, receivedAt, id }`                | `(expiry_date, received_at, id) > (?, ?, ?)`      |
+| 사용 이력 | `used_at`·`id` 내림차순 `{ usedAt, id }`             | `(used_at, id) < (?, ?)`                          |
+
+- 커서는 마지막 행의 정렬 키를 JSON으로 만들어 Base64url(패딩 없음)로 감싼 문자열이다. 클라이언트는 내용을 해석하지 않고 그대로 돌려보낸다. 서명·암호화는 하지 않는다. 조작해도 선박 범위는 경로의 `shipId`로 따로 거르므로 권한 밖 데이터는 나오지 않는다.
+- 시각은 ISO-8601 문자열로 넣고 마이크로초까지 자르지 않는다. 자르면 같은 시각 행의 경계에서 행이 빠지거나 두 번 나온다.
+- `size + 1`개를 조회해 넘치면 `hasNext:true`로 두고 마지막 한 개를 버린다. `nextCursor`는 남긴 마지막 행으로 만든다. 전체 건수는 세지 않는다.
+- 필터는 커서에 넣지 않는다. 필터가 바뀐 채 온 커서도 위치로만 쓴다. 정렬 키 모양이 같은 목록(`{ id }`)끼리의 커서도 구분하지 않는다.
+- 조회는 JPA로 한다. MyBatis는 재고 현황 같은 집계와 복잡한 조회에만 쓴다. 로트 목록과 사용 이력은 선택 필터와 여러 테이블 조인이 있어 MyBatis로 하고, 다음 행 조건은 PostgreSQL 행 비교로 쓴다.
+- `cursor`, `size`는 `CursorQuery`와 `@Valid @ModelAttribute`로 받아 검증한다. 기본값과 범위는 `CursorQuery`에 모은다.
+- 커서 해석은 형식 검증(400)이라 대상 존재(404)보다 먼저 한다(2.2). 컨트롤러가 서비스를 부르기 전에 목록별 정렬 키로 해석하고, Base64url·JSON이 깨졌거나 키가 빠졌거나 타입이 틀리면 `INVALID_INPUT`으로 응답한다.
+- 응답은 전용 `CursorResponse`로 한다.
 - 비치 기준 목록은 약품 이름이 필요하므로 fetch join으로 N+1을 막는다.
 
 ---
@@ -318,7 +334,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - GET `/api/users` — 계정 목록 (관리자)
 
 ```markdown
-200: 페이지 응답(3.1), content:[ { id, loginId, name, role, shipId, email }, ... ]
+200: 커서 응답(3.1), content:[ { id, loginId, name, role, shipId, email }, ... ]
 ```
 
 - PATCH `/api/users/{userId}/email` — 계정 이메일 수정 (관리자)
@@ -348,7 +364,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - GET `/api/ships` — 선박 목록
 
 ```markdown
-200: 페이지 응답(3.1), content:[ { id, name }, ... ]
+200: 커서 응답(3.1), content:[ { id, name }, ... ]
 ```
 
 - POST `/api/ships/{shipId}/lots` — 재고 입고
@@ -391,13 +407,13 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 
 ```markdown
 요청:
-	?medicationId=&status=ACTIVE|DISCARDED&page=0&size=20 // 필터는 모두 선택
+	?medicationId=&status=ACTIVE|DISCARDED&cursor=&size=20 // 필터는 모두 선택
 200:
-	페이지 응답(3.1), content:[ { lotId, medicationId, medicationName, unit, lotNumber, initialQuantity, remainingQuantity,
+	커서 응답(3.1), content:[ { lotId, medicationId, medicationName, unit, lotNumber, initialQuantity, remainingQuantity,
 	                              expiryDate, expired, status, receivedAt, receivedBy, discardedAt, discardedBy, discardedReason }, ... ]
 	// FEFO(expiry_date → received_at → id) 정렬. expired는 조회 시점(Clock) 계산. receivedBy·discardedBy는 사용자 name
 400:
-	잘못된 status·medicationId 형식 // page·size 범위
+	잘못된 status·medicationId 형식 // cursor 형식·size 범위
 404:
 	ship 없음 (관리자. 의무사관은 소속 선박 판정에서 403)
 ```
@@ -425,31 +441,31 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 
 ```markdown
 요청:
-	?from=2026-07-01&to=2026-07-10&medicationId=&status=ACTIVE|CANCELLED&page=0&size=20
+	?from=2026-07-01&to=2026-07-10&medicationId=&status=ACTIVE|CANCELLED&cursor=&size=20
 	// 필터는 모두 선택. from·to는 UTC 날짜, 양 끝 포함(used_at >= from 00:00Z, used_at < to+1일 00:00Z)
 200:
-	페이지 응답(3.1), content:[ { usageId, medicationId, medicationName, unit, quantity, status, usedAt, userId, userName,
+	커서 응답(3.1), content:[ { usageId, medicationId, medicationName, unit, quantity, status, usedAt, userId, userName,
 	                              cancelledAt, cancelledBy, cancelReason, allocations:[ {lotId, lotNumber, quantity}, ... ] }, ... ]
 	// used_at 내림차순, id 내림차순. userName·cancelledBy는 사용자 name
 400:
-	from > to // 잘못된 날짜·status·medicationId 형식 // page·size 범위
+	from > to // 잘못된 날짜·status·medicationId 형식 // cursor 형식·size 범위
 404:
 	ship 없음 (관리자. 의무사관은 소속 선박 판정에서 403)
 ```
 
-- 사용 이력은 페이지 대상 사용 기록과 전체 건수를 먼저 조회하고, 그 기록들의 allocation을 `usage_id IN (...)` 한 번으로 조회해 합친다. 기록과 allocation을 한 쿼리로 조인하면 페이지가 allocation 행 기준으로 잘리기 때문.
+- 사용 이력은 커서 다음의 사용 기록 `size + 1`개를 먼저 조회하고, 그 기록들의 allocation을 `usage_id IN (...)` 한 번으로 조회해 합친다. 기록과 allocation을 한 쿼리로 조인하면 목록이 allocation 행 기준으로 잘리기 때문.
 - 없는 `medicationId`로 거르면 오류 없이 빈 결과를 준다. 필터 값이라 대상 존재(404) 판정을 하지 않는다.
 
 - GET `/api/medications`
 
 ```markdown
-200: 페이지 응답(3.1), content:[ { id, name, category, unit }, ... ]
+200: 커서 응답(3.1), content:[ { id, name, category, unit }, ... ]
 ```
 
 - GET `/api/ships/{shipId}/requirements`
 
 ```markdown
-200: 페이지 응답(3.1), content:[ { medicationId, medicationName, minQuantity }, ... ]
+200: 커서 응답(3.1), content:[ { medicationId, medicationName, minQuantity }, ... ]
 ```
 
 - GET `/api/ships/{shipId}/inventory` — 부족·임박·폐기 대상을 한눈에
@@ -474,7 +490,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - 모든 에러 응답은 `error`(코드 문자열)와 `message`(기본 메시지)를 가진다. 위 엔드포인트의 `{ error:... }` 표기에서 `message`는 생략했다.
 - 추가 정보는 최상위 필드로 응답한다. 검증 실패의 필드별 오류만 요청 필드 이름과 겹치지 않도록 `fieldErrors`로 묶는다.
 - 헤더 제약 위반(`Idempotency-Key` 빈 값·100자 초과)도 `fieldErrors`로 묶고, 키는 헤더 이름이다. 헤더가 아예 없으면 `fieldErrors` 없이 `INVALID_INPUT`으로 응답한다.
-- `fieldErrors`의 타입 변환 실패(`page=abc` 등)에는 내부 타입 정보가 드러나지 않도록 기본 메시지 대신 일반 문구를 넣는다.
+- `fieldErrors`의 타입 변환 실패(`size=abc` 등)에는 내부 타입 정보가 드러나지 않도록 기본 메시지 대신 일반 문구를 넣는다.
 - `error` 값은 `ErrorCode` enum 이름이다. 클라이언트가 분기에 쓰므로 공개한 뒤에는 이름을 바꾸지 않는다.
 - 500 응답에는 예외 메시지나 클래스 이름을 넣지 않고, 원인은 서버 로그에 남긴다.
 
@@ -698,11 +714,11 @@ ON uq_usage_idempotency 위반:
 - 로트 목록과 사용 이력은 입고(`/ships/{shipId}/lots`)·사용(`/ships/{shipId}/usages`) 화면 경로와 겹치지 않게 하위 경로에 둔다.
 - 관리자는 재고 현황 화면의 링크로 그 선박의 로트 목록·사용 이력에 들어간다. 의무사관은 메뉴로 들어간다.
 - 재고 현황 화면의 폐기 대상 링크는 역할과 상관없이 그 선박의 로트 목록(`/ships/{shipId}/lots/list`)으로 보낸다. 폐기 폼은 로트 목록의 기존 규칙대로 의무사관에게만 보인다.
-- 사용 이력의 상세는 `selected=usageId` 쿼리 파라미터로 고르고, 현재 페이지의 조회 결과에서 꺼내 그린다. 사용 기록 한 건을 읽는 API는 만들지 않는다.
+- 사용 이력의 상세는 `selected=usageId` 쿼리 파라미터로 고르고, 현재 목록의 조회 결과에서 꺼내 그린다. 사용 기록 한 건을 읽는 API는 만들지 않는다.
 - 이력 화면의 취소는 기존 화면 취소(`/usages/{usageId}/cancellation`)와 같은 서비스를 쓰고, 돌아갈 이력 화면을 알 수 있게 `shipId`가 있는 경로로 받는다.
-- 목록 화면의 `page`, `size`는 API와 같이 `PageQuery`로 받는다.
+- 목록 화면의 `cursor`, `size`는 API와 같이 `CursorQuery`로 받는다. `hasNext`이면 목록 아래에 `nextCursor`와 현재 필터를 붙인 다음 목록 링크를 둔다. 화면에서 `size`를 바꿀 일이 없어 링크에 넣지 않으므로 화면 목록은 기본 20개다. 페이지 번호는 없고, 앞 목록은 브라우저 뒤로 가기로 본다. 필터 폼은 커서 없이 제출해 처음부터 다시 조회한다.
 - 비치 기준 설정은 API의 PUT 대신 폼 POST로 받고, `medicationId`는 폼 값으로 보낸다.
-- 계정의 소속 선박과 비치 기준의 약품은 ID를 숫자로 입력한다. 선택 목록은 페이지 크기(최대 100) 때문에 전체를 담지 못한다.
+- 계정의 소속 선박과 비치 기준의 약품은 ID를 숫자로 입력한다. 선택 목록은 한 번에 받는 목록 크기(최대 100) 때문에 전체를 담지 못한다.
 - 약품 등록 폼은 `StringTrimmerEditor(true)`로 앞뒤 공백을 지우고 빈 값을 `null`로 받는다. 비밀번호가 있는 계정 폼에는 적용하지 않는다.
 - 폼 DTO가 record라 `th:field`, `th:errors` 대신 필드 이름 → 메시지 Map(`fieldErrors`)을 화면에 넘긴다.
 
@@ -726,7 +742,7 @@ ON uq_usage_idempotency 위반:
     - `GlobalExceptionHandler`의 적용 대상을 `@RestController`로 좁히지 않는다. 없는 경로의 `NoResourceFoundException`은 컨트롤러 밖에서 나므로, 좁히면 `/api`의 404 `RESOURCE_NOT_FOUND` 응답이 사라진다.
     - 같은 이유로 화면의 없는 경로(예: `/foo`)는 JSON 404로 응답한다. 화면의 메뉴와 redirect는 없는 경로로 보내지 않으므로 주소를 직접 입력할 때만 생긴다.
 - 형식 검증(400): `@Valid`와 `BindingResult`로 필드 옆에 메시지를 보여 주고 입력값을 유지한다.
-- 목록 조회 필터의 오류(잘못된 상태·날짜 값, 시작일이 종료일보다 늦음, `page`·`size` 범위)는 400 오류 화면으로 보여 준다. 필터는 GET 쿼리 파라미터라 입력 폼처럼 다시 그리지 않는다.
+- 목록 조회 필터의 오류(잘못된 상태·날짜 값, 시작일이 종료일보다 늦음, `cursor` 형식·`size` 범위)는 400 오류 화면으로 보여 준다. 필터는 GET 쿼리 파라미터라 입력 폼처럼 다시 그리지 않는다.
 - 규칙 검증(400)과 비즈니스 충돌(409): 컨트롤러가 `BusinessException`을 받아 같은 입력 화면에 `ErrorCode` 메시지를 보여 준다. 재고 부족은 가용 수량을 함께 보여 준다.
 - 403, 404, 500: 오류 화면. 500 화면에 예외 정보를 넣지 않는다.
 
@@ -739,6 +755,6 @@ ON uq_usage_idempotency 위반:
 - 입고 폼의 유효기한은 `date`, 입고 시각은 `datetime-local` 입력(분 단위)으로 받고 입고 시각은 UTC로 본다. 기본값은 주입한 `Clock`의 현재 시각.
 - 사용 폼은 오류로 다시 그릴 때도 새 `Idempotency-Key`를 만든다. 오류면 기록이 생기지 않았으므로 안전하다.
 - 계정 이메일 수정은 계정 목록의 각 행에 폼을 두고, 성공·실패 모두 계정 목록으로 redirect해 메시지를 보여 준다(flash). 폐기 폼과 같은 방식.
-- 폐기에 성공하면 로트 목록으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패하면 로트 목록으로 redirect하고 해당 로트 옆에 메시지를 보여 준다(flash). 필터·페이지는 유지하지 않는다.
+- 폐기에 성공하면 로트 목록으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패하면 로트 목록으로 redirect하고 해당 로트 옆에 메시지를 보여 준다(flash). 필터·커서는 유지하지 않는다.
 - 이력 화면에서 취소에 성공하면 `selected`를 그 기록으로 둔 이력 화면으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패해도 같은 화면으로 redirect하고 메시지를 보여 준다(flash).
-- 이 redirect는 취소 전의 필터와 페이지(`from`, `to`, `medicationId`, `status`, `page`, `size`)를 유지한다. 상세는 현재 페이지의 조회 결과에서 꺼내므로, 조건이 바뀌면 취소한 기록이 결과에서 빠져 상세가 사라지기 때문. 취소 폼이 현재 조회 조건을 함께 보낸다.
+- 이 redirect는 취소 전의 필터와 커서(`from`, `to`, `medicationId`, `status`, `cursor`)를 유지한다. 상세는 현재 목록의 조회 결과에서 꺼내므로, 조건이 바뀌면 취소한 기록이 결과에서 빠져 상세가 사라지기 때문. 취소 폼이 현재 조회 조건을 함께 보낸다.
