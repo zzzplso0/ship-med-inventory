@@ -3,8 +3,10 @@ package com.shipmed.shipmed.domain.medication.controller;
 import com.shipmed.shipmed.domain.medication.dto.request.MedicationCreateRequest;
 import com.shipmed.shipmed.domain.medication.dto.response.MedicationDto;
 import com.shipmed.shipmed.domain.medication.service.MedicationService;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,7 +29,9 @@ public class MedicationController {
     }
 
     @GetMapping
-    public ResponseEntity<PageResponse<MedicationDto>> getAllMedications(@Valid @ModelAttribute PageQuery pageQuery) {
-        return ResponseEntity.ok(medicationService.getAllMedications(pageQuery));
+    public ResponseEntity<CursorResponse<MedicationDto>> getAllMedications(@Valid @ModelAttribute CursorQuery cursorQuery) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+
+        return ResponseEntity.ok(medicationService.getAllMedications(after, cursorQuery.size()));
     }
 }

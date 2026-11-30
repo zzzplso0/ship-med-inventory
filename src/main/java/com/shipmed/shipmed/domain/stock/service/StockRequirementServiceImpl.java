@@ -13,14 +13,16 @@ import com.shipmed.shipmed.domain.stock.dto.response.StockRequirementResult;
 import com.shipmed.shipmed.domain.stock.entity.StockRequirement;
 import com.shipmed.shipmed.domain.stock.exception.StockRequirementConflictException;
 import com.shipmed.shipmed.domain.stock.repository.StockRequirementRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
@@ -72,15 +74,18 @@ public class StockRequirementServiceImpl implements StockRequirementService {
     }
 
     @Override
-    public PageResponse<StockRequirementListDto> getRequirements(Long shipId, PageQuery pageQuery) {
+    public CursorResponse<StockRequirementListDto> getRequirements(Long shipId, IdCursor after, int size) {
         boolean existsShip = shipRepository.existsById(shipId);
 
         if (!existsShip) {
             throw new ShipNotFoundException();
         }
 
-        Page<StockRequirement> requirements = stockRequirementRepository.findAllByShip(pageQuery.toPageable(), shipId);
+        Long afterId = (after == null) ? 0L : after.id();
 
-        return PageResponse.from(requirements.map(stockRequirementMapper::toDtos));
+        List<StockRequirement> rows = stockRequirementRepository.findAllByShip(shipId, afterId, Limit.of(size+1));
+
+        return CursorResponse.of(rows, size, r -> new IdCursor(r.getId()))
+                .map(stockRequirementMapper::toDtos);
     }
 }

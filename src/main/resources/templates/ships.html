@@ -20,7 +20,6 @@
     </section>
 
     <h2>선박 목록</h2>
-    <p th:text="|총 ${ships.totalElements}척|"></p>
     <table>
         <thead>
         <tr>
@@ -43,7 +42,7 @@
         </tr>
         </tbody>
     </table>
-    <nav th:replace="~{fragments/layout :: pagination(${ships}, '/ships')}"></nav>
+    <nav th:replace="~{fragments/layout :: next(${ships}, '/ships')}"></nav>
 </main>
 </body>
 </html>

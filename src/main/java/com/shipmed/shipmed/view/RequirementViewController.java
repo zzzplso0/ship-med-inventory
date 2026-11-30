@@ -5,7 +5,9 @@ import com.shipmed.shipmed.domain.stock.dto.response.StockRequirementResult;
 import com.shipmed.shipmed.domain.stock.service.StockRequirementService;
 import com.shipmed.shipmed.global.exception.BusinessException;
 import com.shipmed.shipmed.global.exception.ErrorCode;
-import com.shipmed.shipmed.global.request.PageQuery;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -26,9 +28,10 @@ public class RequirementViewController {
     private final StockRequirementService stockRequirementService;
 
     @GetMapping
-    public String list(@PathVariable Long shipId, @Valid @ModelAttribute PageQuery pageQuery, Model model) {
+    public String list(@PathVariable Long shipId, @Valid @ModelAttribute CursorQuery cursorQuery, Model model) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
         model.addAttribute("shipId", shipId);
-        model.addAttribute("requirements", stockRequirementService.getRequirements(shipId, pageQuery));
+        model.addAttribute("requirements", stockRequirementService.getRequirements(shipId, after, cursorQuery.size()));
 
         return "requirements";
     }
@@ -38,7 +41,7 @@ public class RequirementViewController {
                          Model model, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             model.addAttribute("fieldErrors", ViewErrors.fieldErrors(bindingResult));
-            return list(shipId, new PageQuery(null, null), model);
+            return list(shipId, new CursorQuery(null, null), model);
         }
 
         try {
@@ -52,7 +55,7 @@ public class RequirementViewController {
                 throw e;
             }
             model.addAttribute("errorMessage", e.getErrorCode().getMessage());
-            return list(shipId, new PageQuery(null, null), model);
+            return list(shipId, new CursorQuery(null, null), model);
         }
 
         return "redirect:/ships/{shipId}/requirements";

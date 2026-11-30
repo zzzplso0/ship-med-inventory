@@ -1,14 +1,16 @@
 package com.shipmed.shipmed.domain.stock.controller;
 
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotCreateRequest;
+import com.shipmed.shipmed.domain.stock.dto.request.LotCursor;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotDisposalRequest;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotListQuery;
 import com.shipmed.shipmed.domain.stock.dto.response.StockLotDisposalDto;
 import com.shipmed.shipmed.domain.stock.dto.response.StockLotDto;
 import com.shipmed.shipmed.domain.stock.dto.response.StockLotListDto;
 import com.shipmed.shipmed.domain.stock.service.StockLotService;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import com.shipmed.shipmed.global.security.principal.CustomUserDetails;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,10 +36,12 @@ public class StockLotController {
     }
 
     @GetMapping("/{shipId}/lots")
-    public ResponseEntity<PageResponse<StockLotListDto>> getLots(@PathVariable Long shipId,
-                                                                 @ModelAttribute StockLotListQuery stockLotListQuery,
-                                                                 @Valid @ModelAttribute PageQuery pageQuery) {
-        PageResponse<StockLotListDto> response = stockLotService.getLots(shipId, stockLotListQuery, pageQuery);
+    public ResponseEntity<CursorResponse<StockLotListDto>> getLots(@PathVariable Long shipId,
+                                                                   @ModelAttribute StockLotListQuery stockLotListQuery,
+                                                                   @Valid @ModelAttribute CursorQuery cursorQuery) {
+        LotCursor after = CursorCodec.decode(cursorQuery.cursor(), LotCursor.class);
+
+        CursorResponse<StockLotListDto> response = stockLotService.getLots(shipId, stockLotListQuery, after, cursorQuery.size());
 
         return ResponseEntity.ok(response);
     }

@@ -1,12 +1,13 @@
 package com.shipmed.shipmed.domain.stock.repository;
 
 import com.shipmed.shipmed.domain.stock.entity.StockRequirement;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
 
 @Repository
 public interface StockRequirementRepository extends JpaRepository<StockRequirement, Long> {
@@ -18,11 +19,8 @@ public interface StockRequirementRepository extends JpaRepository<StockRequireme
         FROM StockRequirement r
         JOIN FETCH r.medication
         WHERE r.ship.id = :shipId
-    """,
-    countQuery = """
-        SELECT count(r)
-        FROM StockRequirement r
-        WHERE r.ship.id = :shipId
+            AND r.id > :afterId
+        ORDER BY r.id
     """)
-    Page<StockRequirement> findAllByShip(Pageable pageable, @Param("shipId") Long shipId);
+    List<StockRequirement> findAllByShip(@Param("shipId") Long shipId, @Param("afterId") Long afterId, Limit limit);
 }

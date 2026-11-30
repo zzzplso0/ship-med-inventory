@@ -5,8 +5,9 @@ import com.shipmed.shipmed.domain.medication.dto.request.MedicationCreateRequest
 import com.shipmed.shipmed.domain.medication.dto.response.MedicationDto;
 import com.shipmed.shipmed.domain.medication.entity.Medication;
 import com.shipmed.shipmed.domain.medication.repository.MedicationRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,10 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -64,17 +62,16 @@ class MedicationServiceTest {
 	@DisplayName("약품 목록")
 	class GetAllMedications {
 		@Test
-		@DisplayName("요청한 페이지를 id 오름차순으로 조회하고 페이지 응답으로 변환한다")
-		void givenPageQuery_whenGetAllMedications_thenQueriesSortedByIdAndReturnsPageResponse() {
-			Pageable pageable = PageRequest.of(1, 2, Sort.by("id"));
-			given(medicationRepository.findAll(pageable))
-					.willReturn(new PageImpl<>(List.of(medication(3L)), pageable, 3));
+		@DisplayName("커서 다음부터 조회하고, 넘치지 않으면 nextCursor는 null")
+		void givenCursorAndRemainingRows_whenGetAllMedications_thenReturnsRowsAndNoNext() {
+			given(medicationRepository.findByIdGreaterThanOrderByIdAsc(2L, Limit.of(3)))
+					.willReturn(List.of(medication(3L)));
 
-			PageResponse<MedicationDto> result = medicationService.getAllMedications(new PageQuery(1, 2));
+			CursorResponse<MedicationDto> result = medicationService.getAllMedications(new IdCursor(2L), 2);
 
 			assertThat(result.content()).containsExactly(new MedicationDto(3L, "약품3", "진통제", "정"));
-			assertThat(result.totalElements()).isEqualTo(3);
 			assertThat(result.hasNext()).isFalse();
+			assertThat(result.nextCursor()).isNull();
 		}
 	}
 

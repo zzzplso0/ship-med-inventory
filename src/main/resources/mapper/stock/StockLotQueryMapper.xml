@@ -35,14 +35,11 @@
         JOIN tb_user ru ON ru.id = l.received_by
         LEFT JOIN tb_user du ON du.id = l.discarded_by
         <include refid="lotFilter"/>
+        <if test="after != null">
+            AND (l.expiry_date, l.received_at, l.id) <![CDATA[ > ]]> (#{after.expiryDate}, #{after.receivedAt}, #{after.id})
+        </if>
         ORDER BY l.expiry_date, l.received_at, l.id
-        LIMIT #{limit} OFFSET #{offset}
-    </select>
-
-    <select id="countLots" resultType="long">
-        SELECT count(*)
-        FROM tb_stock_lot l
-        <include refid="lotFilter"/>
+        LIMIT #{limit}
     </select>
 
 </mapper>

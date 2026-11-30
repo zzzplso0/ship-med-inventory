@@ -5,8 +5,9 @@ import com.shipmed.shipmed.domain.ship.dto.request.ShipCreateRequest;
 import com.shipmed.shipmed.domain.ship.dto.response.ShipDto;
 import com.shipmed.shipmed.domain.ship.entity.Ship;
 import com.shipmed.shipmed.domain.ship.repository.ShipRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,10 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -62,32 +60,29 @@ class ShipServiceTest {
 	@DisplayName("선박 목록")
 	class GetAllShips {
 		@Test
-		@DisplayName("요청한 페이지를 id 오름차순으로 조회하고 페이지 응답으로 변환한다")
-		void givenPageQuery_whenGetAllShips_thenQueriesSortedByIdAndReturnsPageResponse() {
-			Pageable pageable = PageRequest.of(1, 2, Sort.by("id"));
-			given(shipRepository.findAll(pageable))
-					.willReturn(new PageImpl<>(List.of(ship(3L, "선박3"), ship(4L, "선박4")), pageable, 5));
+		@DisplayName("커서가 없으면 처음부터 size + 1개를 조회하고, 넘치면 size개와 마지막 행의 커서를 응답한다")
+		void givenNoCursorAndMoreRows_whenGetAllShips_thenReturnsSizeRowsAndNextCursor() {
+			given(shipRepository.findByIdGreaterThanOrderByIdAsc(0L, Limit.of(3)))
+					.willReturn(List.of(ship(1L, "선박1"), ship(2L, "선박2"), ship(3L, "선박3")));
 
-			PageResponse<ShipDto> result = shipService.getAllShips(new PageQuery(1, 2));
+			CursorResponse<ShipDto> result = shipService.getAllShips(null, 2);
 
-			assertThat(result.content()).containsExactly(new ShipDto(3L, "선박3"), new ShipDto(4L, "선박4"));
-			assertThat(result.page()).isEqualTo(1);
-			assertThat(result.size()).isEqualTo(2);
-			assertThat(result.totalElements()).isEqualTo(5);
-			assertThat(result.totalPages()).isEqualTo(3);
+			assertThat(result.content()).containsExactly(new ShipDto(1L, "선박1"), new ShipDto(2L, "선박2"));
 			assertThat(result.hasNext()).isTrue();
+			assertThat(CursorCodec.decode(result.nextCursor(), IdCursor.class)).isEqualTo(new IdCursor(2L));
 		}
 
 		@Test
-		@DisplayName("page와 size를 생략하면 기본값으로 조회한다")
-		void givenNullPageAndSize_whenGetAllShips_thenQueriesWithDefaults() {
-			Pageable pageable = PageRequest.of(PageQuery.DEFAULT_PAGE, PageQuery.DEFAULT_SIZE, Sort.by("id"));
-			given(shipRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(), pageable, 0));
+		@DisplayName("커서 다음부터 조회하고, 넘치지 않으면 nextCursor는 null")
+		void givenCursorAndRemainingRows_whenGetAllShips_thenReturnsRowsAndNoNext() {
+			given(shipRepository.findByIdGreaterThanOrderByIdAsc(2L, Limit.of(3)))
+					.willReturn(List.of(ship(3L, "선박3")));
 
-			PageResponse<ShipDto> result = shipService.getAllShips(new PageQuery(null, null));
+			CursorResponse<ShipDto> result = shipService.getAllShips(new IdCursor(2L), 2);
 
-			assertThat(result.content()).isEmpty();
+			assertThat(result.content()).containsExactly(new ShipDto(3L, "선박3"));
 			assertThat(result.hasNext()).isFalse();
+			assertThat(result.nextCursor()).isNull();
 		}
 	}
 

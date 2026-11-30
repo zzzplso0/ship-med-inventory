@@ -7,6 +7,7 @@ import com.shipmed.shipmed.domain.ship.entity.Ship;
 import com.shipmed.shipmed.domain.ship.exception.ShipNotFoundException;
 import com.shipmed.shipmed.domain.ship.repository.ShipRepository;
 import com.shipmed.shipmed.domain.stock.dto.StockLotMapper;
+import com.shipmed.shipmed.domain.stock.dto.request.LotCursor;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotCreateRequest;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotDisposalRequest;
 import com.shipmed.shipmed.domain.stock.dto.request.StockLotListQuery;
@@ -23,12 +24,10 @@ import com.shipmed.shipmed.domain.stock.repository.StockLotQueryMapper;
 import com.shipmed.shipmed.domain.stock.repository.StockLotRepository;
 import com.shipmed.shipmed.domain.user.entity.User;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -98,7 +97,7 @@ public class StockLotServiceImpl implements StockLotService {
     }
 
     @Override
-    public PageResponse<StockLotListDto> getLots(Long shipId, StockLotListQuery stockLotListQuery, PageQuery pageQuery) {
+    public CursorResponse<StockLotListDto> getLots(Long shipId, StockLotListQuery stockLotListQuery, LotCursor after, int size) {
         boolean exists = shipRepository.existsById(shipId);
 
         if (!exists) {
@@ -106,13 +105,10 @@ public class StockLotServiceImpl implements StockLotService {
         }
 
         LocalDate today = LocalDate.now(clock);
-        int offset = pageQuery.page() * pageQuery.size();
 
-        List<StockLotListDto> stockLotListDtos = stockLotQueryMapper.selectLots(shipId, stockLotListQuery, today, offset, pageQuery.size());
+        List<StockLotListDto> rows = stockLotQueryMapper.selectLots(shipId, stockLotListQuery, today, after, size + 1);
 
-        long total = stockLotQueryMapper.countLots(shipId, stockLotListQuery);
-
-        return PageResponse.from(new PageImpl<>(stockLotListDtos, pageQuery.toPageable(), total));
+        return CursorResponse.of(rows, size, lot -> new LotCursor(lot.expiryDate(), lot.receivedAt(), lot.lotId()));
     }
 
     @Transactional

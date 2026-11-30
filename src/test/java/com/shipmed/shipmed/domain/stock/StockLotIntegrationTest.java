@@ -1,5 +1,6 @@
 package com.shipmed.shipmed.domain.stock;
 
+import com.jayway.jsonpath.JsonPath;
 import com.shipmed.shipmed.FixedClockConfiguration;
 import com.shipmed.shipmed.TestcontainersConfiguration;
 import com.shipmed.shipmed.domain.medication.entity.Medication;
@@ -183,11 +184,11 @@ class StockLotIntegrationTest {
 				.andExpect(jsonPath("$.content[1].discardedBy").value("의무사관"))
 				.andExpect(jsonPath("$.content[0].receivedBy").value("의무사관"))
 				.andExpect(jsonPath("$.content[3].medicationName").value("모르핀"))
-				.andExpect(jsonPath("$.totalElements").value(4));
+				.andExpect(jsonPath("$.hasNext").value(false));
 	}
 
 	@Test
-	@DisplayName("약품과 상태로 거르면 해당 로트만 보여 주고 건수도 같이 거른다")
+	@DisplayName("약품과 상태로 거르면 해당 로트만 보여 준다")
 	void givenLots_whenGetLotsWithMedicationAndStatus_thenReturnsFiltered() throws Exception {
 		saveListLots();
 
@@ -195,8 +196,27 @@ class StockLotIntegrationTest {
 						.param("medicationId", medication.getId().toString())
 						.param("status", "ACTIVE"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.content[*].lotNumber").value(contains("W", "Y")))
-				.andExpect(jsonPath("$.totalElements").value(2));
+				.andExpect(jsonPath("$.content[*].lotNumber").value(contains("W", "Y")));
+	}
+
+	// requirements 5장 "목록 커서 동점 경계" (a). 입고 시각에 마이크로초를 두어 커서가 정밀도를 잃지 않는지도 본다.
+	@Test
+	@DisplayName("유효기한·입고 시각이 같은 로트 3개를 size=2로 이어 보면 id 오름차순으로 빠짐·중복 없이 나온다")
+	void givenTiedLots_whenGetLotsWithNextCursor_thenReturnsEachOnceInIdOrder() throws Exception {
+		saveLot("T1", "2026-08-01", "2026-03-01T09:00:00.123456Z", medication);
+		saveLot("T2", "2026-08-01", "2026-03-01T09:00:00.123456Z", medication);
+		saveLot("T3", "2026-08-01", "2026-03-01T09:00:00.123456Z", medication);
+
+		String first = mockMvc.perform(get("/api/ships/" + ship.getId() + "/lots").param("size", "2").with(user(officer)))
+				.andExpect(jsonPath("$.content[*].lotNumber").value(contains("T1", "T2")))
+				.andExpect(jsonPath("$.hasNext").value(true))
+				.andReturn().getResponse().getContentAsString();
+		String nextCursor = JsonPath.read(first, "$.nextCursor");
+
+		mockMvc.perform(get("/api/ships/" + ship.getId() + "/lots").param("size", "2").param("cursor", nextCursor).with(user(officer)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[*].lotNumber").value(contains("T3")))
+				.andExpect(jsonPath("$.hasNext").value(false));
 	}
 
 	@Test

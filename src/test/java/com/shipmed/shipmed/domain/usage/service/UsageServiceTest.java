@@ -12,10 +12,12 @@ import com.shipmed.shipmed.domain.stock.repository.StockLotRepository;
 import com.shipmed.shipmed.domain.usage.dto.UsageMapperImpl;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageCancelRequest;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageCreateRequest;
+import com.shipmed.shipmed.domain.usage.dto.request.UsageCursor;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageHistoryQuery;
 import com.shipmed.shipmed.domain.usage.dto.response.AllocationDto;
 import com.shipmed.shipmed.domain.usage.dto.response.UsageCancelDto;
 import com.shipmed.shipmed.domain.usage.dto.response.UsageHistoryDto;
+import com.shipmed.shipmed.domain.usage.dto.response.UsageHistoryRow;
 import com.shipmed.shipmed.domain.usage.dto.response.UsageResult;
 import com.shipmed.shipmed.domain.usage.entity.RecordStatus;
 import com.shipmed.shipmed.domain.usage.entity.UsageLotAllocation;
@@ -31,8 +33,8 @@ import com.shipmed.shipmed.domain.user.entity.User;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
 import com.shipmed.shipmed.global.exception.BusinessException;
 import com.shipmed.shipmed.global.exception.ErrorCode;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -375,31 +377,50 @@ class UsageServiceTest {
 	class GetHistory {
 
 		private final UsageHistoryQuery query = new UsageHistoryQuery(null, null, null, null);
-		private final PageQuery pageQuery = new PageQuery(null, null);
 
 		@Test
 		@DisplayName("선박이 없으면 SHIP_NOT_FOUND이고 이력을 조회하지 않는다")
 		void givenNoShip_whenGetHistory_thenThrowsShipNotFound() {
 			given(shipRepository.existsById(SHIP_ID)).willReturn(false);
 
-			assertThatThrownBy(() -> usageService.getHistory(SHIP_ID, query, pageQuery))
+			assertThatThrownBy(() -> usageService.getHistory(SHIP_ID, query, null, 20))
 					.isInstanceOf(ShipNotFoundException.class);
 			verifyNoInteractions(usageHistoryQueryMapper);
 		}
 
 		@Test
-		@DisplayName("조회된 기록이 없으면 분배내역을 조회하지 않고 빈 페이지를 돌려준다")
+		@DisplayName("조회된 기록이 없으면 분배내역을 조회하지 않고 빈 목록을 돌려준다")
 		void givenNoRows_whenGetHistory_thenSkipsAllocationQuery() {
 			given(shipRepository.existsById(SHIP_ID)).willReturn(true);
-			given(usageHistoryQueryMapper.selectUsages(SHIP_ID, query, null, null, 0, PageQuery.DEFAULT_SIZE))
+			given(usageHistoryQueryMapper.selectUsages(SHIP_ID, query, null, null, null, 21))
 					.willReturn(List.of());
-			given(usageHistoryQueryMapper.countUsages(SHIP_ID, query, null, null)).willReturn(0L);
 
-			PageResponse<UsageHistoryDto> result = usageService.getHistory(SHIP_ID, query, pageQuery);
+			CursorResponse<UsageHistoryDto> result = usageService.getHistory(SHIP_ID, query, null, 20);
 
 			assertThat(result.content()).isEmpty();
-			assertThat(result.totalElements()).isZero();
+			assertThat(result.hasNext()).isFalse();
 			verify(usageHistoryQueryMapper, never()).selectAllocations(any());
+		}
+
+		@Test
+		@DisplayName("size보다 많이 읽으면 넘친 행을 빼고 분배내역을 조회하며 마지막 행의 커서를 응답한다")
+		void givenMoreRowsThanSize_whenGetHistory_thenQueriesAllocationsOfContentOnly() {
+			Instant usedAt = Instant.parse("2026-07-21T00:00:00Z");
+			UsageCursor after = new UsageCursor(Instant.parse("2026-07-22T00:00:00Z"), 9L);
+			given(shipRepository.existsById(SHIP_ID)).willReturn(true);
+			given(usageHistoryQueryMapper.selectUsages(SHIP_ID, query, null, null, after, 2))
+					.willReturn(List.of(row(8L, usedAt), row(7L, usedAt)));
+			given(usageHistoryQueryMapper.selectAllocations(List.of(8L))).willReturn(List.of());
+
+			CursorResponse<UsageHistoryDto> result = usageService.getHistory(SHIP_ID, query, after, 1);
+
+			assertThat(result.content()).extracting(UsageHistoryDto::usageId).containsExactly(8L);
+			assertThat(CursorCodec.decode(result.nextCursor(), UsageCursor.class)).isEqualTo(new UsageCursor(usedAt, 8L));
+		}
+
+		private UsageHistoryRow row(Long usageId, Instant usedAt) {
+			return new UsageHistoryRow(usageId, MEDICATION_ID, "약품", "정", 1, RecordStatus.ACTIVE, usedAt,
+					USER_ID, "의무사관", null, null, null);
 		}
 	}
 }

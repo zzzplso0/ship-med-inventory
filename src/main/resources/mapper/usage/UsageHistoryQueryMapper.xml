@@ -30,14 +30,11 @@
         JOIN tb_user u ON u.id = r.user_id
         LEFT JOIN tb_user cu ON cu.id = r.cancelled_by
         <include refid="usageFilter" />
+        <if test="after != null">
+            AND (r.used_at, r.id) <![CDATA[ < ]]> (#{after.usedAt}, #{after.id})
+        </if>
         ORDER BY r.used_at DESC, r.id DESC
-        LIMIT #{limit} OFFSET #{offset}
-    </select>
-
-    <select id="countUsages" resultType="long">
-        SELECT count(*)
-        FROM tb_usage_record r
-        <include refid="usageFilter" />
+        LIMIT #{limit}
     </select>
 
     <select id="selectAllocations" resultType="com.shipmed.shipmed.domain.usage.dto.response.UsageHistoryAllocationRow">
