@@ -1,6 +1,7 @@
 package com.shipmed.shipmed.view;
 
 import com.shipmed.shipmed.domain.usage.dto.request.UsageCancelRequest;
+import com.shipmed.shipmed.domain.usage.dto.request.UsageCursor;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageHistoryQuery;
 import com.shipmed.shipmed.domain.usage.dto.response.UsageCancelDto;
 import com.shipmed.shipmed.domain.usage.dto.response.UsageHistoryDto;
@@ -8,8 +9,9 @@ import com.shipmed.shipmed.domain.usage.dto.response.UsageResult;
 import com.shipmed.shipmed.domain.usage.service.UsageService;
 import com.shipmed.shipmed.global.exception.BusinessException;
 import com.shipmed.shipmed.global.exception.ErrorCode;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import com.shipmed.shipmed.global.security.principal.CustomUserDetails;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -104,13 +106,14 @@ public class UsageViewController {
         return e.getErrorCode().getMessage();
     }
 
-    // 관리자는 모든 선박, 의무사관은 소속 선박만(인터셉터). 필터·페이지 오류는 BindingResult 없이 400 화면으로 보낸다(design 6.4).
-    // 상세는 selected로 고른 기록을 현재 페이지의 결과에서 꺼낸다. 결과에 없으면 상세를 그리지 않는다.
+    // 관리자는 모든 선박, 의무사관은 소속 선박만(인터셉터). 필터·커서 오류는 BindingResult 없이 400 화면으로 보낸다(design 6.4).
+    // 상세는 selected로 고른 기록을 현재 목록의 결과에서 꺼낸다. 결과에 없으면 상세를 그리지 않는다.
     @GetMapping("/ships/{shipId}/usages/history")
     public String history(@PathVariable Long shipId, @Valid @ModelAttribute("query") UsageHistoryQuery query,
-                          @Valid @ModelAttribute PageQuery pageQuery, @RequestParam(required = false) Long selected,
+                          @Valid @ModelAttribute CursorQuery cursorQuery, @RequestParam(required = false) Long selected,
                           Model model) {
-        PageResponse<UsageHistoryDto> history = usageService.getHistory(shipId, query, pageQuery);
+        UsageCursor after = CursorCodec.decode(cursorQuery.cursor(), UsageCursor.class);
+        CursorResponse<UsageHistoryDto> history = usageService.getHistory(shipId, query, after, cursorQuery.size());
 
         model.addAttribute("shipId", shipId);
         model.addAttribute("history", history);
@@ -118,18 +121,18 @@ public class UsageViewController {
                 .filter(usage -> usage.usageId().equals(selected))
                 .findFirst()
                 .orElse(null));
-        // 페이지를 넘겨도 필터가 유지되도록 필터를 담은 이력 경로를 넘긴다.
+        // 다음 목록으로 넘어가도 필터가 유지되도록 필터를 담은 이력 경로를 넘긴다.
         model.addAttribute("pageUrl", historyUrl(shipId, query).toUriString());
 
         return "usage-history";
     }
 
-    // 성공·사유 검증 실패 모두 취소 전의 필터·페이지를 유지하고 그 기록을 고른 이력 화면으로 돌아간다(design 6.4).
+    // 성공·사유 검증 실패 모두 취소 전의 필터·커서를 유지하고 그 기록을 고른 이력 화면으로 돌아간다(design 6.4).
     // 남의 기록(403), 없는 기록(404)은 오류 화면.
     @PostMapping("/ships/{shipId}/usages/{usageId}/cancellation")
     public String cancelFromHistory(@PathVariable Long shipId, @PathVariable Long usageId,
                                     @Valid @ModelAttribute("cancelForm") UsageCancelRequest cancelForm, BindingResult bindingResult,
-                                    @ModelAttribute("query") UsageHistoryQuery query, @ModelAttribute PageQuery pageQuery,
+                                    @ModelAttribute("query") UsageHistoryQuery query, @ModelAttribute CursorQuery cursorQuery,
                                     @AuthenticationPrincipal CustomUserDetails principal, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             redirectAttributes.addFlashAttribute("cancelError", ViewErrors.fieldErrors(bindingResult).get("reason"));
@@ -139,8 +142,7 @@ public class UsageViewController {
         }
 
         return "redirect:" + historyUrl(shipId, query)
-                .queryParam("page", pageQuery.page())
-                .queryParam("size", pageQuery.size())
+                .queryParamIfPresent("cursor", Optional.ofNullable(cursorQuery.cursor()))
                 .queryParam("selected", usageId)
                 .toUriString();
     }

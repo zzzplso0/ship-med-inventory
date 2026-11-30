@@ -3,7 +3,9 @@ package com.shipmed.shipmed.view;
 import com.shipmed.shipmed.domain.medication.dto.request.MedicationCreateRequest;
 import com.shipmed.shipmed.domain.medication.dto.response.MedicationDto;
 import com.shipmed.shipmed.domain.medication.service.MedicationService;
-import com.shipmed.shipmed.global.request.PageQuery;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.propertyeditors.StringTrimmerEditor;
@@ -32,8 +34,9 @@ public class MedicationViewController {
     }
 
     @GetMapping
-    public String list(@Valid @ModelAttribute PageQuery pageQuery, Model model) {
-        model.addAttribute("medications", medicationService.getAllMedications(pageQuery));
+    public String list(@Valid @ModelAttribute CursorQuery cursorQuery, Model model) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+        model.addAttribute("medications", medicationService.getAllMedications(after, cursorQuery.size()));
 
         return "medications";
     }
@@ -43,7 +46,7 @@ public class MedicationViewController {
                          Model model, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             model.addAttribute("fieldErrors", ViewErrors.fieldErrors(bindingResult));
-            return list(new PageQuery(null, null), model);
+            return list(new CursorQuery(null, null), model);
         }
 
         MedicationDto medication = medicationService.create(form);

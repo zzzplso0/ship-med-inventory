@@ -141,8 +141,8 @@ class StockRequirementIntegrationTest {
 
 	// 목록
 	@Test
-	@DisplayName("소속 의무사관은 약품 이름이 포함된 페이지 응답을 받는다")
-	void givenOfficerOfShip_whenGetRequirements_thenReturnsPageWithMedicationName() throws Exception {
+	@DisplayName("소속 의무사관은 약품 이름이 포함된 커서 응답을 받는다")
+	void givenOfficerOfShip_whenGetRequirements_thenReturnsCursorResponseWithMedicationName() throws Exception {
 		saveRequirement();
 		CustomUserDetails officer = principal(20L, Role.MEDICAL_OFFICER, ship);
 
@@ -151,7 +151,7 @@ class StockRequirementIntegrationTest {
 				.andExpect(jsonPath("$.content[0].medicationId").value(medication.getId()))
 				.andExpect(jsonPath("$.content[0].medicationName").value("모르핀"))
 				.andExpect(jsonPath("$.content[0].minQuantity").value(5))
-				.andExpect(jsonPath("$.totalElements").value(1));
+				.andExpect(jsonPath("$.hasNext").value(false));
 	}
 
 	@Test
@@ -170,6 +170,14 @@ class StockRequirementIntegrationTest {
 		mockMvc.perform(get("/api/ships/" + Long.MAX_VALUE + "/requirements").with(user(admin)))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.error").value("SHIP_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("없는 선박이라도 형식이 틀린 cursor면 404보다 400이 먼저다")
+	void givenMissingShipAndMalformedCursor_whenGetRequirements_thenReturns400() throws Exception {
+		mockMvc.perform(get("/api/ships/" + Long.MAX_VALUE + "/requirements").param("cursor", "abc").with(user(admin)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.fieldErrors.cursor").exists());
 	}
 
 	private void saveRequirement() {

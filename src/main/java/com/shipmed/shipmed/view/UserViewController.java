@@ -6,7 +6,9 @@ import com.shipmed.shipmed.domain.user.dto.response.UserDto;
 import com.shipmed.shipmed.domain.user.exception.UserEmailDuplicateException;
 import com.shipmed.shipmed.domain.user.service.UserService;
 import com.shipmed.shipmed.global.exception.BusinessException;
-import com.shipmed.shipmed.global.request.PageQuery;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -27,8 +29,9 @@ public class UserViewController {
     private final UserService userService;
 
     @GetMapping
-    public String list(@Valid @ModelAttribute PageQuery pageQuery, Model model) {
-        model.addAttribute("users", userService.getAllUsers(pageQuery));
+    public String list(@Valid @ModelAttribute CursorQuery cursorQuery, Model model) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+        model.addAttribute("users", userService.getAllUsers(after, cursorQuery.size()));
 
         return "users";
     }
@@ -38,7 +41,7 @@ public class UserViewController {
                          Model model, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             model.addAttribute("fieldErrors", ViewErrors.fieldErrors(bindingResult));
-            return list(new PageQuery(null, null), model);
+            return list(new CursorQuery(null, null), model);
         }
 
         try {
@@ -47,7 +50,7 @@ public class UserViewController {
         } catch (BusinessException e) {
             // 로그인 ID 중복(409), 없는 선박(404)은 입력 오류로 보고 폼에 보여 준다.
             model.addAttribute("errorMessage", e.getErrorCode().getMessage());
-            return list(new PageQuery(null, null), model);
+            return list(new CursorQuery(null, null), model);
         }
 
         return "redirect:/users";

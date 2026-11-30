@@ -1,5 +1,6 @@
 package com.shipmed.shipmed.domain.usage;
 
+import com.jayway.jsonpath.JsonPath;
 import com.shipmed.shipmed.FixedClockConfiguration;
 import com.shipmed.shipmed.TestcontainersConfiguration;
 import com.shipmed.shipmed.domain.medication.entity.Medication;
@@ -126,8 +127,8 @@ class UsageHistoryIntegrationTest {
 	void givenNoFilter_whenGetHistory_thenReturnsLatestFirstWithDetails() throws Exception {
 		mockMvc.perform(get("/api/ships/" + ship1.getId() + "/usages").with(user(officer1)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalElements").value(3))
 				.andExpect(jsonPath("$.content[*].quantity").value(contains(3, 2, 1)))
+				.andExpect(jsonPath("$.hasNext").value(false))
 				.andExpect(jsonPath("$.content[0].allocations[*].lotNumber").value(contains("A", "B")))
 				.andExpect(jsonPath("$.content[0].allocations[*].quantity").value(contains(1, 2)))
 				.andExpect(jsonPath("$.content[1].status").value("CANCELLED"))
@@ -174,7 +175,30 @@ class UsageHistoryIntegrationTest {
 	void givenAdmin_whenGetHistory_thenReturns200() throws Exception {
 		mockMvc.perform(get("/api/ships/" + ship1.getId() + "/usages").with(user(admin)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalElements").value(3));
+				.andExpect(jsonPath("$.content.length()").value(3));
+	}
+
+	// requirements 5장 "목록 커서 동점 경계" (b). 선박 2에 사용#4(07-15)보다 늦고 used_at이 같은 기록 3개를 더한다.
+	// 사용 시각에 마이크로초를 두어 커서가 정밀도를 잃지 않는지도 본다.
+	@Test
+	@DisplayName("used_at이 같은 기록 3개를 size=2로 이어 보면 id 내림차순으로 빠짐·중복 없이 나온다")
+	void givenTiedUsages_whenGetHistoryWithNextCursor_thenReturnsEachOnceInIdDescOrder() throws Exception {
+		User officer2User = userRepository.save(new User("officer_3", "officer_3@example.com", "의무사관3", "encoded", Role.MEDICAL_OFFICER, ship2));
+		saveUsage(5, "2026-07-16T09:00:00.123456Z", officer2User, ship2, aspirin);
+		saveUsage(6, "2026-07-16T09:00:00.123456Z", officer2User, ship2, aspirin);
+		saveUsage(7, "2026-07-16T09:00:00.123456Z", officer2User, ship2, aspirin);
+		entityManager.flush();
+
+		String first = mockMvc.perform(get("/api/ships/" + ship2.getId() + "/usages").param("size", "2").with(user(admin)))
+				.andExpect(jsonPath("$.content[*].quantity").value(contains(7, 6)))
+				.andExpect(jsonPath("$.hasNext").value(true))
+				.andReturn().getResponse().getContentAsString();
+		String nextCursor = JsonPath.read(first, "$.nextCursor");
+
+		mockMvc.perform(get("/api/ships/" + ship2.getId() + "/usages").param("size", "2").param("cursor", nextCursor).with(user(admin)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[*].quantity").value(contains(5, 4)))
+				.andExpect(jsonPath("$.hasNext").value(false));
 	}
 
 	@Test

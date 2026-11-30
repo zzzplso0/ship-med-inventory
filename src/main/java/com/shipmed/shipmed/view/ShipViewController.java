@@ -3,7 +3,9 @@ package com.shipmed.shipmed.view;
 import com.shipmed.shipmed.domain.ship.dto.request.ShipCreateRequest;
 import com.shipmed.shipmed.domain.ship.dto.response.ShipDto;
 import com.shipmed.shipmed.domain.ship.service.ShipService;
-import com.shipmed.shipmed.global.request.PageQuery;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -23,8 +25,9 @@ public class ShipViewController {
     private final ShipService shipService;
 
     @GetMapping
-    public String list(@Valid @ModelAttribute PageQuery pageQuery, Model model) {
-        model.addAttribute("ships", shipService.getAllShips(pageQuery));
+    public String list(@Valid @ModelAttribute CursorQuery cursorQuery, Model model) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+        model.addAttribute("ships", shipService.getAllShips(after, cursorQuery.size()));
 
         return "ships";
     }
@@ -34,7 +37,7 @@ public class ShipViewController {
                          Model model, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
             model.addAttribute("fieldErrors", ViewErrors.fieldErrors(bindingResult));
-            return list(new PageQuery(null, null), model);
+            return list(new CursorQuery(null, null), model);
         }
 
         ShipDto ship = shipService.create(form);

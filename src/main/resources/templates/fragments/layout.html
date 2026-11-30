@@ -43,11 +43,9 @@
     </form>
 </header>
 
-<!-- 목록 페이지 이동. pageData는 PageResponse, baseUrl은 목록 경로. -->
-<nav th:fragment="pagination(pageData, baseUrl)" th:if="${pageData.totalPages > 1}">
-    <a th:if="${pageData.page > 0}" th:href="@{${baseUrl}(page=${pageData.page - 1}, size=${pageData.size})}">이전</a>
-    <span th:text="|${pageData.page + 1} / ${pageData.totalPages}|"></span>
-    <a th:if="${pageData.hasNext}" th:href="@{${baseUrl}(page=${pageData.page + 1}, size=${pageData.size})}">다음</a>
+<!-- 다음 목록 이어 보기. data는 CursorResponse, baseUrl은 필터를 붙인 목록 경로. -->
+<nav th:fragment="next(data, baseUrl)" th:if="${data.hasNext}">
+    <a th:href="@{${baseUrl}(cursor=${data.nextCursor})}">다음</a>
 </nav>
 
 </body>

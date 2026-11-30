@@ -256,8 +256,8 @@ class UserIntegrationTest {
 
 	// 목록
 	@Test
-	@DisplayName("계정 목록을 페이지 응답으로 조회하고 비밀번호는 응답하지 않는다")
-	void givenAdmin_whenGetUsers_thenReturnsPageResponseWithoutPassword() throws Exception {
+	@DisplayName("계정 목록을 커서 응답으로 조회하고 비밀번호는 응답하지 않는다")
+	void givenAdmin_whenGetUsers_thenReturnsCursorResponseWithoutPassword() throws Exception {
 		saveOfficer();
 
 		mockMvc.perform(get("/api/users").with(user(admin)))

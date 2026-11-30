@@ -6,6 +6,7 @@ import com.shipmed.shipmed.domain.stock.repository.StockLotRepository;
 import com.shipmed.shipmed.domain.usage.dto.UsageMapper;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageCancelRequest;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageCreateRequest;
+import com.shipmed.shipmed.domain.usage.dto.request.UsageCursor;
 import com.shipmed.shipmed.domain.usage.dto.request.UsageHistoryQuery;
 import com.shipmed.shipmed.domain.usage.dto.response.*;
 import com.shipmed.shipmed.domain.usage.entity.RecordStatus;
@@ -19,12 +20,10 @@ import com.shipmed.shipmed.domain.user.entity.User;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
 import com.shipmed.shipmed.global.exception.BusinessException;
 import com.shipmed.shipmed.global.exception.ErrorCode;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -121,7 +120,7 @@ public class UsageServiceImpl implements UsageService {
 
     @Transactional(readOnly = true)
     @Override
-    public PageResponse<UsageHistoryDto> getHistory(Long shipId, UsageHistoryQuery query, PageQuery pageQuery) {
+    public CursorResponse<UsageHistoryDto> getHistory(Long shipId, UsageHistoryQuery query, UsageCursor after, int size) {
         boolean exists = shipRepository.existsById(shipId);
 
         if (!exists) {
@@ -131,22 +130,21 @@ public class UsageServiceImpl implements UsageService {
         Instant fromAt = query.from() == null ? null : query.from().atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant toBefore = query.to() == null ? null : query.to().plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
 
-        int offset = pageQuery.page() * pageQuery.size();
+        List<UsageHistoryRow> rows = usageHistoryQueryMapper.selectUsages(shipId, query, fromAt, toBefore, after, size + 1);
+        // 넘친 1행의 할당까지 읽지 않도록 먼저 size개로 자른다.
+        CursorResponse<UsageHistoryRow> slice = CursorResponse.of(rows, size, row -> new UsageCursor(row.usedAt(), row.usageId()));
 
-        List<UsageHistoryRow> rows = usageHistoryQueryMapper.selectUsages(shipId, query, fromAt, toBefore, offset, pageQuery.size());
-        long total = usageHistoryQueryMapper.countUsages(shipId, query, fromAt, toBefore);
-
-        if (rows.isEmpty()) {
-            return PageResponse.from(new PageImpl<>(List.of(), pageQuery.toPageable(), total));
+        if (slice.content().isEmpty()) {
+            return new CursorResponse<>(List.of(), null, false);
         }
 
-        List<Long> usageIds = rows.stream()
+        List<Long> usageIds = slice.content().stream()
                 .map(UsageHistoryRow::usageId)
                 .toList();
 
         List<UsageHistoryAllocationRow> allocationRows = usageHistoryQueryMapper.selectAllocations(usageIds);
 
-        return PageResponse.from(new PageImpl<>(createResult(rows, allocationRows), pageQuery.toPageable(), total));
+        return new CursorResponse<>(createResult(slice.content(), allocationRows), slice.nextCursor(), slice.hasNext());
     }
 
     private List<UsageHistoryDto> createResult(List<UsageHistoryRow> rows, List<UsageHistoryAllocationRow> allocationRows) {

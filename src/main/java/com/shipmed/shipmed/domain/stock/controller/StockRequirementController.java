@@ -5,8 +5,10 @@ import com.shipmed.shipmed.domain.stock.dto.response.StockRequirementDto;
 import com.shipmed.shipmed.domain.stock.dto.response.StockRequirementListDto;
 import com.shipmed.shipmed.domain.stock.dto.response.StockRequirementResult;
 import com.shipmed.shipmed.domain.stock.service.StockRequirementService;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,7 +24,8 @@ public class StockRequirementController {
 
     @PutMapping("/{shipId}/requirements/{medicationId}")
     public ResponseEntity<StockRequirementDto> upsertRequirement(@PathVariable Long shipId, @PathVariable Long medicationId,
-                                                                 @Valid @RequestBody StockRequirementCreateRequest stockRequirementCreateRequest) {
+                                                                 @Valid @RequestBody StockRequirementCreateRequest stockRequirementCreateRequest)
+    {
         StockRequirementResult result = stockRequirementService.upsertRequirement(shipId, medicationId, stockRequirementCreateRequest);
 
         if (result.created()) {
@@ -33,9 +36,12 @@ public class StockRequirementController {
     }
 
     @GetMapping("/{shipId}/requirements")
-    public ResponseEntity<PageResponse<StockRequirementListDto>> getAllRequirements(@PathVariable Long shipId,
-                                                                                    @Valid @ModelAttribute PageQuery pageQuery) {
-        PageResponse<StockRequirementListDto> response = stockRequirementService.getRequirements(shipId, pageQuery);
+    public ResponseEntity<CursorResponse<StockRequirementListDto>> getAllRequirements(@PathVariable Long shipId,
+                                                                                    @Valid @ModelAttribute CursorQuery cursorQuery)
+    {
+        IdCursor decode = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+
+        CursorResponse<StockRequirementListDto> response = stockRequirementService.getRequirements(shipId, decode, cursorQuery.size());
 
         return ResponseEntity.ok(response);
     }

@@ -11,8 +11,9 @@ import com.shipmed.shipmed.domain.user.entity.User;
 import com.shipmed.shipmed.domain.user.exception.UserEmailDuplicateException;
 import com.shipmed.shipmed.domain.user.exception.UserNotFoundException;
 import com.shipmed.shipmed.domain.user.repository.UserRepository;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,10 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -134,17 +132,22 @@ class UserServiceTest {
 	@DisplayName("계정 목록")
 	class GetAllUsers {
 		@Test
-		@DisplayName("요청한 페이지를 id 오름차순으로 조회하고 페이지 응답으로 변환한다")
-		void givenPageQuery_whenGetAllUsers_thenQueriesSortedByIdAndReturnsPageResponse() {
-			Pageable pageable = PageRequest.of(1, 2, Sort.by("id"));
-			User user = new User("admin_1", "admin_1@example.com", "이름", "encoded", Role.ADMIN, null);
-			ReflectionTestUtils.setField(user, "id", 3L);
-			given(userRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(user), pageable, 3));
+		@DisplayName("커서 다음부터 size + 1개를 조회하고, 넘치면 size개와 마지막 행의 커서를 응답한다")
+		void givenCursorAndMoreRows_whenGetAllUsers_thenReturnsSizeRowsAndNextCursor() {
+			given(userRepository.findByIdGreaterThanOrderByIdAsc(2L, Limit.of(2)))
+					.willReturn(List.of(user(3L), user(4L)));
 
-			PageResponse<UserDto> result = userService.getAllUsers(new PageQuery(1, 2));
+			CursorResponse<UserDto> result = userService.getAllUsers(new IdCursor(2L), 1);
 
-			assertThat(result.content()).containsExactly(new UserDto(3L, "admin_1", "이름", Role.ADMIN, null, "admin_1@example.com"));
-			assertThat(result.totalElements()).isEqualTo(3);
+			assertThat(result.content()).containsExactly(new UserDto(3L, "admin_3", "이름", Role.ADMIN, null, "admin_3@example.com"));
+			assertThat(result.hasNext()).isTrue();
+			assertThat(CursorCodec.decode(result.nextCursor(), IdCursor.class)).isEqualTo(new IdCursor(3L));
+		}
+
+		private User user(Long id) {
+			User user = new User("admin_" + id, "admin_" + id + "@example.com", "이름", "encoded", Role.ADMIN, null);
+			ReflectionTestUtils.setField(user, "id", id);
+			return user;
 		}
 	}
 }

@@ -4,8 +4,10 @@ import com.shipmed.shipmed.domain.user.dto.request.UserCreateRequest;
 import com.shipmed.shipmed.domain.user.dto.request.UserEmailUpdateRequest;
 import com.shipmed.shipmed.domain.user.dto.response.UserDto;
 import com.shipmed.shipmed.domain.user.service.UserService;
-import com.shipmed.shipmed.global.request.PageQuery;
-import com.shipmed.shipmed.global.response.PageResponse;
+import com.shipmed.shipmed.global.request.CursorCodec;
+import com.shipmed.shipmed.global.request.CursorQuery;
+import com.shipmed.shipmed.global.request.IdCursor;
+import com.shipmed.shipmed.global.response.CursorResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,8 +29,10 @@ public class UserController {
     }
 
     @GetMapping
-    public ResponseEntity<PageResponse<UserDto>> getAllUsers(@Valid @ModelAttribute PageQuery pageQuery) {
-        return ResponseEntity.ok(userService.getAllUsers(pageQuery));
+    public ResponseEntity<CursorResponse<UserDto>> getAllUsers(@Valid @ModelAttribute CursorQuery cursorQuery) {
+        IdCursor after = CursorCodec.decode(cursorQuery.cursor(), IdCursor.class);
+
+        return ResponseEntity.ok(userService.getAllUsers(after, cursorQuery.size()));
     }
 
     @PatchMapping("/{userId}/email")
