@@ -11,7 +11,7 @@ export default defineConfig({
     // Vite가 꺼져 있으면 띄우고, 켜져 있으면 그대로 쓴다.
     webServer: {
         command: 'npm run dev',
-        url: 'http://localhost:5173/app/',
+        url: 'http://localhost:5173/',
         reuseExistingServer: true,
     },
 });

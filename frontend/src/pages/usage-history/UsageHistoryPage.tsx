@@ -25,7 +25,7 @@ export function UsageHistoryPage() {
         status: (searchParams.get('status') ?? '') as RecordStatus | '', // 잘못된 값은 API가 400으로 거른다
     };
 
-    // 고른 기록은 화면 상태로 둔다. 상세는 받은 목록에서 꺼낸다(design 6.5).
+    // 고른 기록은 화면 상태로 둔다. 상세는 받은 목록에서 꺼낸다(design 6.1).
     const [selectedId, setSelectedId] = useState<number>();
 
     const { items, loading, hasNext, error, sentinelRef, updateItems } =

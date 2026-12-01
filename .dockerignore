@@ -18,4 +18,4 @@ src/main/generated
 
 frontend/node_modules
 frontend/dist
-src/main/resources/static/app
+src/main/resources/static

@@ -17,7 +17,7 @@ export function UsagePage() {
     const cancelled = useFlashState<UsageCancelState>()?.cancel; // 결과 화면에서 취소하고 돌아온 경우
     const [medicationId, setMedicationId] = useState('');
     const [quantity, setQuantity] = useState('');
-    // 같은 제출을 다시 보내면 같은 키라 한 번만 차감된다. 입력을 바꾸면 새 키(design 6.5).
+    // 같은 제출을 다시 보내면 같은 키라 한 번만 차감된다. 입력을 바꾸면 새 키(design 6.4).
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
     const [submitting, setSubmitting] = useState(false);
     const { formError, handleError, clearError } = useFormError();

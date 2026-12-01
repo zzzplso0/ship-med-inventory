@@ -40,7 +40,7 @@ export function LotReceivePage() {
                 expiryDate: form.expiryDate,
                 receivedAt: `${form.receivedAt}:00Z`,
             });
-            // 연속 입력을 위해 입고 화면에 남는다(design 6.5).
+            // 연속 입력을 위해 입고 화면에 남는다(design 6.4).
             setSuccess(`입고했습니다. (${form.lotNumber.trim()}, ${form.quantity})`);
             setForm(emptyForm());
         } catch (error) {

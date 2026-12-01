@@ -7,15 +7,15 @@ test('로그인하면 재고 현황이 보이고, 새로고침해도 유지되�
     if (!PASSWORD) throw new Error('E2E_PASSWORD 환경변수에 officer_1 비밀번호를 넣어 실행하세요.');
 
     // 로그인하지 않았으므로 로그인 화면으로 간다.
-    await page.goto('/app/');
-    await expect(page).toHaveURL(/\/app\/login$/);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/login$/);
 
     await page.getByLabel('로그인 ID').fill(LOGIN_ID);
     await page.getByLabel('비밀번호').fill(PASSWORD);
     await page.getByRole('button', { name: '로그인' }).click();
 
     // 의무사관은 소속 선박의 재고 현황으로.
-    await expect(page).toHaveURL(/\/app\/ships\/\d+\/inventory$/);
+    await expect(page).toHaveURL(/\/ships\/\d+\/inventory$/);
     await expect(page.getByRole('heading', { name: /재고 현황/ })).toBeVisible();
     await expect(page.getByRole('table')).toBeVisible();
 
@@ -26,5 +26,5 @@ test('로그인하면 재고 현황이 보이고, 새로고침해도 유지되�
 
     // 로그아웃(CSRF 헤더가 있어야 성공).
     await page.getByRole('button', { name: '로그아웃' }).click();
-    await expect(page).toHaveURL(/\/app\/login$/);
+    await expect(page).toHaveURL(/\/login$/);
 });
