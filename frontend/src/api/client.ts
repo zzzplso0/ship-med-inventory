@@ -1,5 +1,9 @@
 import type { ErrorBody } from './types';
 
+interface RequestOptions {
+    headers?: Record<string, string>;
+}
+
 export class ApiError extends Error {
     readonly status: number;
     readonly body: ErrorBody;
@@ -27,8 +31,8 @@ function parse(text: string): unknown {
     }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+async function request<T>(method: string, path: string, body?: unknown, options?: RequestOptions): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json', ...options?.headers };
 
     if (body !== undefined) {
         headers['Content-Type'] = 'application/json';
@@ -60,5 +64,26 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
     get: <T>(path: string) => request<T>('GET', path),
-    post: <T = void>(path: string, body?: unknown) => request<T>('POST', path, body),
+    post: <T = void>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
+    put: <T = void>(path: string, body?: unknown) => request<T>('PUT', path, body),
+    patch: <T = void>(path: string, body?: unknown) => request<T>('PATCH', path, body),
 };
+
+//toQuery({ medicationId: 3, status: 'ACTIVE', cursor: undefined })
+// → '?medicationId=3&status=ACTIVE'
+
+//toQuery({ medicationId: '', status: undefined, cursor: undefined })
+// → ''  (필터가 없으면 아무것도 안 붙음)
+export function toQuery(params: Record<string, string | number | null | undefined>): string {
+    const search = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== '') {
+            search.set(key, String(value));
+        }
+    }
+
+    const query = search.toString();
+    
+    return query ? `?${query}` : '';
+}
