@@ -57,7 +57,7 @@ export interface LotDisposal {
 // ===== 사용 =====
 export interface Allocation { lotId: number; quantity: number }
 
-// 사용 등록 응답. 결과 화면에 router state로 넘긴다.
+// 사용 등록 응답. 이력 행에 필요한 이름이 없어 화면은 이력을 다시 받는다.
 export interface Usage {
     usageId: number; quantity: number; status: RecordStatus; usedAt: string
     allocations: Allocation[]
