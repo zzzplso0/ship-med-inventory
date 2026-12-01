@@ -6,9 +6,9 @@ import { ApiErrorView } from '../components/ErrorView';
 import { FieldError, FormError } from '../components/FormMessage';
 import { useCursorList } from '../hooks/useCursorList';
 import { useFormError } from '../hooks/useFormError';
+import { input, link, mono, num, primaryButton, table, td, th } from '../components/styles';
+import { Card, ListFooter, PageHeader } from '../components/ui';
 
-const cell = 'border border-gray-300 px-2 py-1 text-left';
-const input = 'rounded border border-gray-300 px-3 py-2';
 
 export function RequirementsPage() {
     const { shipId = '' } = useParams();
@@ -21,41 +21,42 @@ export function RequirementsPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-xl font-semibold">선박 {shipId} 비치 기준</h1>
+            <PageHeader title="비치 기준" sub={`선박 ${shipId}`} hint="같은 약품을 다시 설정하면 최소 수량이 바뀝니다" />
 
             {isAdmin && (
-                <>
-                    <Link to={`/ships/${shipId}/inventory`} className="text-blue-600 underline">이 선박의 재고 현황</Link>
-                    <RequirementForm shipId={shipId} onSaved={reload} />
-                </>
+                <Link to={`/ships/${shipId}/inventory`} className={`text-sm ${link}`}>이 선박의 재고 현황</Link>
             )}
 
-            <table className="border-collapse">
-                <thead>
-                    <tr>
-                        <th className={cell}>약품 ID</th>
-                        <th className={cell}>약품</th>
-                        <th className={cell}>최소 수량</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {items.map((requirement) => (
-                        <tr key={requirement.medicationId}>
-                            <td className={cell}>{requirement.medicationId}</td>
-                            <td className={cell}>{requirement.medicationName}</td>
-                            <td className={cell}>{requirement.minQuantity}</td>
-                        </tr>
-                    ))}
-                    {!loading && items.length === 0 && (
-                        <tr><td className={cell} colSpan={3}>비치 기준이 없습니다.</td></tr>
-                    )}
-                </tbody>
-            </table>
+            <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+                {isAdmin && <RequirementForm shipId={shipId} onSaved={reload} />}
 
-            {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
-            <div ref={sentinelRef} />
-            {loading && <p className="text-gray-500">불러오는 중...</p>}
-            {!loading && !hasNext && items.length > 0 && <p className="text-sm text-gray-500">마지막 비치 기준입니다.</p>}
+                <Card title="비치 기준 목록" className={isAdmin ? '' : 'lg:col-span-2'}>
+                    <table className={table}>
+                        <thead>
+                            <tr>
+                                <th className={th}>약품 ID</th>
+                                <th className={th}>약품</th>
+                                <th className={`${th} text-right`}>최소 수량</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map((requirement) => (
+                                <tr key={requirement.medicationId}>
+                                    <td className={`${td} ${mono} text-gray-500`}>{requirement.medicationId}</td>
+                                    <td className={`${td} font-semibold`}>{requirement.medicationName}</td>
+                                    <td className={`${td} ${num}`}>{requirement.minQuantity}</td>
+                                </tr>
+                            ))}
+                            {!loading && items.length === 0 && (
+                                <tr><td className={`${td} text-gray-500`} colSpan={3}>비치 기준이 없습니다.</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                    {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
+                    <div ref={sentinelRef} />
+                    <ListFooter loading={loading} done={!hasNext && items.length > 0} doneText="마지막 비치 기준입니다." />
+                </Card>
+            </div>
         </div>
     );
 }
@@ -86,28 +87,23 @@ function RequirementForm({ shipId, onSaved }: { shipId: string; onSaved: () => v
     }
 
     return (
-        <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-3">
-            <h2 className="font-semibold">비치 기준 설정</h2>
-            <FormError error={formError} />
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">약품 ID</span>
-                <input type="number" min={1} value={medicationId} onChange={(e) => setMedicationId(e.target.value)} required className={input} />
-                <span className="text-xs text-gray-500">
-                    <Link to="/medications" className="text-blue-600 underline">약품 목록</Link>에서 ID를 확인할 수 있습니다.
-                </span>
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">최소 수량</span>
-                <input type="number" min={0} value={minQuantity} onChange={(e) => setMinQuantity(e.target.value)} required className={input} />
-                <FieldError message={formError?.fieldErrors.minQuantity} />
-            </label>
-            <button
-                type="submit"
-                disabled={submitting}
-                className="rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-                설정
-            </button>
-        </form>
+        <Card title="비치 기준 설정">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+                <FormError error={formError} />
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">약품 ID</span>
+                    <input type="number" min={1} value={medicationId} onChange={(e) => setMedicationId(e.target.value)} required className={input} />
+                    <span className="text-xs text-gray-500">
+                        <Link to="/medications" className={link}>약품 목록</Link>에서 ID를 확인할 수 있습니다.
+                    </span>
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">최소 수량</span>
+                    <input type="number" min={0} value={minQuantity} onChange={(e) => setMinQuantity(e.target.value)} required className={input} />
+                    <FieldError message={formError?.fieldErrors.minQuantity} />
+                </label>
+                <button type="submit" disabled={submitting} className={primaryButton}>설정</button>
+            </form>
+        </Card>
     );
 }

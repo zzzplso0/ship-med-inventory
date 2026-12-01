@@ -32,7 +32,7 @@ export interface Medication { id: number; name: string; category: string | null;
 export interface Requirement { medicationId: number; medicationName: string; minQuantity: number }
 
 // ===== 재고 현황 =====
-export interface LotSummary { lotId: number; quantity: number; expiryDate: string }
+export interface LotSummary { lotId: number; lotNumber: string; quantity: number; expiryDate: string }
 export interface InventoryItem {
     medicationId: number; medicationName: string; unit: string; available: number
     requirementSet: boolean; minQuantity: number | null; shortage: boolean | null

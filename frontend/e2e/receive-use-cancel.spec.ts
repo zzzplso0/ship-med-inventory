@@ -66,7 +66,7 @@ test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량
     await expect(page.getByText('입고했습니다.')).toBeVisible();
 
     await page.getByRole('link', { name: '재고 현황', exact: true }).click();
-    await expect(availableCell(page, medicationName)).toHaveText('10 정');
+    await expect(availableCell(page, medicationName)).toHaveText('10');
 
     // 사용 3정 → 결과 화면.
     await page.getByRole('link', { name: '사용', exact: true }).click();
@@ -79,7 +79,7 @@ test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량
     // 결과 화면을 떠나면 취소할 수 없으므로, 차감은 새 탭의 재고 현황에서 확인한다(세션 공유).
     const other = await page.context().newPage();
     await other.goto(inventoryUrl);
-    await expect(availableCell(other, medicationName)).toHaveText('7 정');
+    await expect(availableCell(other, medicationName)).toHaveText('7');
     await other.close();
 
     // 결과 화면에서 취소 → 사용 화면에 복원 내역.
@@ -89,5 +89,5 @@ test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량
     await expect(page.getByText('취소했습니다')).toBeVisible();
 
     await page.getByRole('link', { name: '재고 현황', exact: true }).click();
-    await expect(availableCell(page, medicationName)).toHaveText('10 정');
+    await expect(availableCell(page, medicationName)).toHaveText('10');
 });
