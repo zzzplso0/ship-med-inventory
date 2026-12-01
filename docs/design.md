@@ -26,6 +26,8 @@ CREATE TABLE tb_ship (
     created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX uq_ship_name ON tb_ship (lower(name));  -- V7
+
 CREATE TABLE tb_user (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     login_id      VARCHAR(30)  NOT NULL,
@@ -53,6 +55,8 @@ CREATE TABLE tb_medication (
     unit       VARCHAR(20)  NOT NULL,
     created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX uq_medication_name_unit ON tb_medication (lower(name), lower(unit));  -- V7
 
 CREATE TABLE tb_stock_requirement (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -147,6 +151,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - V4: Spring Batch 메타데이터 테이블(`BATCH_*`). `spring-batch-core`의 `schema-postgresql.sql`을 그대로 옮김. 앱 기동 시 자동 생성(`spring.batch.jdbc.initialize-schema`)은 끔.
 - V5: `tb_user.email SET NOT NULL`. 모든 계정에 이메일을 채운 뒤 별도 배포로 적용(확장 후 축소, decisions 부차 28번). 빈 값이 남아 있으면 마이그레이션이 실패해 서버가 시작되지 않음.
 - V6: `idx_usage_ship_time`을 지우고 `(ship_id, used_at, id)`로 다시 만듦. 사용 이력 커서 조건 `(used_at, id) < (?, ?)`와 정렬을 인덱스로 처리하기 위함(3.1).
+- V7: `uq_ship_name`, `uq_medication_name_unit` 유니크 인덱스(decisions 부차 33번). 이미 중복이 있으면 마이그레이션이 실패해 서버가 시작되지 않음. 기존 데이터의 공백·중복 정리 SQL은 넣지 않음.
 
 ---
 
@@ -199,9 +204,9 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 | POST   | `/api/users`                                      | 계정 등록              | 관리자                      | 201 / 400 / 404 / 409 로그인 ID 중복         |
 | GET    | `/api/users`                                      | 계정 목록              | 관리자                      | 200                                          |
 | PATCH  | `/api/users/{userId}/email`                       | 계정 이메일 수정       | 관리자                      | 200 / 400 / 404 / 409 이메일 중복            |
-| POST   | `/api/ships`                                      | 선박 등록              | 관리자                      | 201                                          |
+| POST   | `/api/ships`                                      | 선박 등록              | 관리자                      | 201 / 400 / 409 이름 중복                    |
 | GET    | `/api/ships`                                      | 선박 목록              | 로그인                      | 200                                          |
-| POST   | `/api/medications`                                | 약품 등록              | 관리자                      | 201                                          |
+| POST   | `/api/medications`                                | 약품 등록              | 관리자                      | 201 / 400 / 409 이름·단위 중복               |
 | GET    | `/api/medications`                                | 약품 목록              | 로그인                      | 200                                          |
 | PUT    | `/api/ships/{shipId}/requirements/{medicationId}` | 비치 기준 설정(upsert) | 관리자                      | 200 수정 / 201 신규 / 409 신규 요청 겹침     |
 | GET    | `/api/ships/{shipId}/requirements`                | 비치 기준 목록         | 관리자, 의무사관(소속 선박) | 200                                          |
@@ -375,7 +380,11 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 	{ name }
 201:
 	{ id, name } // 400 필수값 누락, 길이 초과
+409:
+	{ error:DUPLICATE_SHIP_NAME } // 앞뒤 공백·대소문자를 무시하고 같은 이름이 있음 (uq_ship_name)
 ```
+
+- `name`은 앞뒤 공백을 지워 저장한다. 중복 확인도 지운 값으로 대소문자를 무시하고 한다.
 
 - GET `/api/ships` — 선박 목록
 
@@ -404,7 +413,11 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 	{ name, category, unit }
 201:
 	{ id, name, category, unit } // 400 필수값 누락, 길이 초과, 공백만 있는 category
+409:
+	{ error:DUPLICATE_MEDICATION } // 앞뒤 공백·대소문자를 무시하고 같은 name + unit이 있음 (uq_medication_name_unit)
 ```
+
+- `name`, `unit`은 앞뒤 공백을 지워 저장한다. `category`는 비교하지 않는다.
 
 - PUT `/api/ships/{shipId}/requirements/{medicationId}` — 비치 기준 설정(upsert)
 
@@ -532,6 +545,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 | 405  | `METHOD_NOT_ALLOWED`                                            | 지원하지 않는 HTTP 메서드                                      |
 | 409  | `DUPLICATE_LOT`, `INSUFFICIENT_STOCK`, `IDEMPOTENCY_KEY_REUSED` | 비즈니스 충돌                                                  |
 | 409  | `DUPLICATE_LOGIN_ID`                                            | 로그인 ID 중복                                                 |
+| 409  | `DUPLICATE_SHIP_NAME`, `DUPLICATE_MEDICATION`                   | 선박 이름, 약품 이름·단위 중복                                 |
 | 409  | `REQUIREMENT_CONFLICT`                                          | 비치 기준 신규 요청이 겹침                                     |
 | 500  | `INTERNAL_SERVER_ERROR`                                         | 처리되지 않은 예외                                             |
 
@@ -693,6 +707,7 @@ ON uq_usage_idempotency 위반:
     - 이메일도 같은 방식이다. 등록·이메일 수정은 먼저 중복을 확인하고, 겹친 요청의 `uq_user_email` 위반을 409 `DUPLICATE_EMAIL`로 변환한다.
     - `saveAndFlush`로 위반을 바로 일으키고, 제약 이름이 `uq_user_login`일 때만 변환한다. 다른 제약 위반은 그대로 던진다.
     - 위반 후 추가 쿼리 없이 예외를 던져 롤백하므로 새 트랜잭션은 필요 없다.
+- 선박·약품 등록도 계정 등록과 같은 방식이다. 먼저 중복을 확인하고, 겹친 요청의 `uq_ship_name`·`uq_medication_name_unit` 위반을 각각 409 `DUPLICATE_SHIP_NAME`·`DUPLICATE_MEDICATION`으로 변환한다. 유니크 인덱스라 제약 이름 자리에 인덱스 이름이 온다.
 - 비치 기준은 기존 행이 있으면 수정하고, 없으면 `saveAndFlush`로 저장한다. 신규 요청이 겹쳐 `uq_requirement` 위반이 나면 409 `REQUIREMENT_CONFLICT`로 변환하고 롤백한다. 다른 제약 위반은 그대로 던진다.
 
 ---
