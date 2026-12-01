@@ -14,14 +14,13 @@ function menuLinks(role: string, shipId: number | null) {
         { to: `/ships/${shipId}/inventory`, label: '재고 현황' },
         { to: `/ships/${shipId}/lots`, label: '입고' },
         { to: `/ships/${shipId}/lots/list`, label: '로트 목록' },
-        { to: `/ships/${shipId}/usages`, label: '사용' },
-        { to: `/ships/${shipId}/usages/history`, label: '사용 이력' },
+        { to: `/ships/${shipId}/usages`, label: '사용 · 사용 이력' },
         { to: `/ships/${shipId}/requirements`, label: '비치 기준' },
         { to: '/medications', label: '약품' },
     ];
 }
 
-// end: 입고(/lots)가 로트 목록(/lots/list)에서, 사용(/usages)이 사용 이력에서 같이 강조되지 않게 한다.
+// end: 입고(/lots)가 로트 목록(/lots/list)에서 같이 강조되지 않게 한다.
 function linkClass({ isActive }: { isActive: boolean }) {
     return `block rounded-lg px-3 py-2.5 text-sm ${isActive ? 'bg-blue-700 font-semibold text-white' : 'text-gray-300 hover:bg-white/10'}`;
 }
