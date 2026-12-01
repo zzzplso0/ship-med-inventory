@@ -72,7 +72,7 @@ public class StockInventoryServiceImpl implements StockInventoryService {
 
         for (StockExpiringLotRow lot : lotRows) {
             if (medicationId.equals(lot.medicationId())) {
-                lots.add(new StockExpiringLotDto(lot.lotId(), lot.quantity(), lot.expiryDate()));
+                lots.add(new StockExpiringLotDto(lot.lotId(), lot.lotNumber(), lot.quantity(), lot.expiryDate()));
             }
         }
 

@@ -20,7 +20,7 @@ COPY settings.gradle .
 RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
 
 COPY src src
-COPY --from=frontend /build/src/main/resources/static/app src/main/resources/static/app
+COPY --from=frontend /build/src/main/resources/static src/main/resources/static
 
 RUN ./gradlew build -x test --no-daemon
 

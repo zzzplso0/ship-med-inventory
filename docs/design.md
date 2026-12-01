@@ -162,10 +162,10 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
     - 로그아웃: 기본 `LogoutFilter`를 끄고 컨트롤러에서 세션을 무효화.
 - 세션의 principal(`CustomUserDetails`)에는 엔티티 대신 `userId`, `loginId`, `role`, `shipId` 값만 담음.
 - 비밀번호는 해시로 저장. 인증이 끝나면 principal의 해시를 지워 세션에 남기지 않음.
-- CSRF: 화면 경로와 `/api/**` 모두 켬. 세션 쿠키는 `HttpOnly`, `SameSite=Lax`로 발급. 설정은 6.2.
-    - 토큰 저장은 `CookieCsrfTokenRepository`(`XSRF-TOKEN` 쿠키, JS가 읽을 수 있음), 검증은 `csrf.spa()`. API는 `X-XSRF-TOKEN` 헤더, Thymeleaf 폼은 hidden `_csrf` 값으로 보냄.
+- CSRF: `/api/**`에 켬. 세션 쿠키는 `HttpOnly`, `SameSite=Lax`로 발급. 화면 쪽 처리는 6.2.
+    - 토큰 저장은 `CookieCsrfTokenRepository`(`XSRF-TOKEN` 쿠키, JS가 읽을 수 있음), 검증은 `csrf.spa()`. `X-XSRF-TOKEN` 헤더로 보냄.
     - 토큰은 처음 읽을 때 만들어지므로(지연 로딩), `CsrfFilter` 뒤에 모든 요청에서 토큰을 읽는 필터를 두어 쿠키가 첫 응답부터 내려가게 함. 401·403 응답에도 실림.
-    - 로그인에 성공하면 기존 토큰을 지우고 새 토큰을 발급해, 브라우저의 토큰 쿠키가 새 값으로 바뀜. 쿠키 저장소는 토큰을 세션에 묶지 않고 쿠키 값과 헤더 값이 같은지만 보므로, 로그인 전 값을 헤더에 담으면 새 쿠키와 달라 거부됨(옛 쿠키와 옛 헤더를 함께 보내면 통과하지만, 다른 사이트는 쿠키 값을 읽을 수 없어 맞는 헤더를 만들 수 없음). 컨트롤러에서 로그인하므로 API·화면 로그인 모두 `CsrfAuthenticationStrategy`를 직접 호출함. 로그아웃도 토큰을 지움.
+    - 로그인에 성공하면 기존 토큰을 지우고 새 토큰을 발급해, 브라우저의 토큰 쿠키가 새 값으로 바뀜. 쿠키 저장소는 토큰을 세션에 묶지 않고 쿠키 값과 헤더 값이 같은지만 보므로, 로그인 전 값을 헤더에 담으면 새 쿠키와 달라 거부됨(옛 쿠키와 옛 헤더를 함께 보내면 통과하지만, 다른 사이트는 쿠키 값을 읽을 수 없어 맞는 헤더를 만들 수 없음). 컨트롤러에서 로그인하므로 `CsrfAuthenticationStrategy`를 직접 호출함. 로그아웃도 토큰을 지움.
     - 새 토큰도 지연 로딩이라, 로그인 응답에 새 쿠키가 실리게 하려면 교체 뒤 토큰을 한 번 읽어야 함. React는 로그인 뒤 쿠키를 다시 읽으므로 응답에 실리기만 하면 됨.
 
 ### 2. 권한 판정 순서
@@ -178,7 +178,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 - 판정 위치:
     - 로그인, 역할: 보안 필터(`authorizeHttpRequests`).
     - 소속 선박: `ShipAccessInterceptor`(`HandlerInterceptor`의 `preHandle`). `@Valid`는 컨트롤러 인자를 만들 때 실행되므로 서비스나 `@PreAuthorize`에서 판정하면 400이 403보다 먼저 나감.
-        - `/api/ships/{shipId}/**`와 화면의 `/ships/{shipId}/**` 중 컨트롤러에 매핑된 요청만 판정하며, 없는 경로는 404. 인터셉터가 경로 변수 이름으로 값을 읽으므로 선박 API와 화면의 경로 변수는 `shipId`로 통일.
+        - `/api/ships/{shipId}/**` 중 컨트롤러에 매핑된 요청만 판정하며, 없는 경로는 404. 인터셉터가 경로 변수 이름으로 값을 읽으므로 선박 API의 경로 변수는 `shipId`로 통일.
     - 형식 검증: 컨트롤러의 `@Valid` 등. 필수값 누락, 길이 초과, 비밀번호 규칙, 계정의 역할과 `shipId` 조합, 수량 0/음수, 잘못된 JSON, `Idempotency-Key` 형식, `cursor` 형식·`size` 범위.
     - 대상 존재, 규칙 검증, 비즈니스 규칙: 서비스. 규칙 검증은 `EXPIRED_ON_ARRIVAL`, `RECEIVED_AT_IN_FUTURE`처럼 `Clock`이나 도메인 규칙이 필요한 것.
 
@@ -495,7 +495,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 ```markdown
 200:
 	[
-	  { medicationId, medicationName, unit, available, requirementSet:true,  minQuantity, shortage, expiringSoon:[ {lotId, quantity, expiryDate} ], expired:[ {lotId, quantity, expiryDate} ] },
+	  { medicationId, medicationName, unit, available, requirementSet:true,  minQuantity, shortage, expiringSoon:[ {lotId, lotNumber, quantity, expiryDate} ], expired:[ {lotId, lotNumber, quantity, expiryDate} ] },
 	  { medicationId, medicationName, unit, available, requirementSet:false, minQuantity:null, shortage:null, expiringSoon:[...], expired:[...] }  // 기준 없는 약품
 	]
 404: ship 없음 (관리자. 의무사관은 소속 선박 판정에서 403)
@@ -700,128 +700,79 @@ ON uq_usage_idempotency 위반:
 ## 6. 화면
 
 - 화면 범위와 동작 기준은 `requirements.md` 6장.
-- 6.1~6.4는 Thymeleaf 화면, 6.5는 React 화면. Thymeleaf 화면은 v0.6.2에서 지운다.
-- Thymeleaf로 서버에서 HTML을 그리고, 입력은 폼 POST로 받는다. 화면 컨트롤러(`@Controller`)는 API 컨트롤러와 같은 서비스를 호출하고 비즈니스 로직을 두지 않는다.
+- 같은 repo의 `frontend/`에 Vite + React + TypeScript로 만든다. 화면 컨트롤러 없이 기존 `/api`만 호출한다.
+- 스타일은 Tailwind CSS로 입힌다. 카드·표·배지·버튼·입력은 `components/styles.ts`(클래스)와 `components/ui.tsx`(컴포넌트)에 모아 화면이 같은 모양을 쓴다. 화면 데이터는 페이지에서 `useEffect`로 불러오고, 서버 데이터 라이브러리는 쓰지 않는다. 화면끼리 공유하는 상태는 로그인 사용자(Context)뿐이다.
+- API 경로와 응답 타입은 도메인별 모듈(`api/auth.ts`, `api/inventory.ts` …)에 두고, 페이지는 경로 문자열을 직접 쓰지 않는다.
 
 ### 1. 화면 경로
 
 - 화면 경로는 API 경로에서 `/api`를 뺀 구조를 따른다. 목록 화면에 등록 폼을 함께 둔다.
 
-| 메서드   | 경로                                            | 화면                                 | 권한                                    |
-|----------|-------------------------------------------------|--------------------------------------|-----------------------------------------|
-| GET/POST | `/login`                                        | 로그인                               | 누구나                                  |
-| POST     | `/logout`                                       | 로그아웃                             | 로그인                                  |
-| GET      | `/`                                             | 역할별 첫 화면으로 redirect          | 로그인                                  |
-| GET/POST | `/users`                                        | 계정 목록·등록                       | 관리자                                  |
-| POST     | `/users/{userId}/email`                         | 계정 이메일 수정                     | 관리자                                  |
-| GET/POST | `/ships`                                        | 선박 목록·등록                       | 목록 로그인, 등록 관리자                |
-| GET/POST | `/medications`                                  | 약품 목록·등록                       | 목록 로그인, 등록 관리자                |
-| GET/POST | `/ships/{shipId}/requirements`                  | 비치 기준 목록·설정                  | 목록 관리자·의무사관(소속), 설정 관리자 |
-| GET/POST | `/ships/{shipId}/lots`                          | 입고                                 | 의무사관                                |
-| GET/POST | `/ships/{shipId}/usages`                        | 사용                                 | 의무사관                                |
-| GET      | `/ships/{shipId}/usages/result`                 | 사용 결과(취소 폼)                   | 의무사관                                |
-| POST     | `/usages/{usageId}/cancellation`                | 사용 취소                            | 의무사관                                |
-| GET      | `/ships/{shipId}/inventory`                     | 재고 현황                            | 관리자, 의무사관(소속 선박)             |
-| GET      | `/inventory?shipId=`                            | 선박 선택 → 재고 현황 redirect       | 관리자                                  |
-| GET      | `/ships/{shipId}/lots/list`                     | 로트 목록(폐기 폼)                   | 관리자, 의무사관(소속 선박)             |
-| POST     | `/ships/{shipId}/lots/{lotId}/disposal`         | 로트 폐기                            | 의무사관                                |
-| GET      | `/ships/{shipId}/usages/history`                | 사용 이력(선택한 기록 상세, 취소 폼) | 관리자, 의무사관(소속 선박)             |
-| POST     | `/ships/{shipId}/usages/{usageId}/cancellation` | 이력 화면의 사용 취소                | 의무사관                                |
+| 경로                             | 화면                                 | 권한                                    |
+|----------------------------------|--------------------------------------|-----------------------------------------|
+| `/login`                         | 로그인                               | 누구나                                  |
+| `/`                              | 역할별 첫 화면으로 이동              | 로그인                                  |
+| `/users`                         | 계정 목록·등록·이메일 수정           | 관리자                                  |
+| `/ships`                         | 선박 목록·등록                       | 목록 로그인, 등록 관리자                |
+| `/medications`                   | 약품 목록·등록                       | 목록 로그인, 등록 관리자                |
+| `/ships/{shipId}/requirements`   | 비치 기준 목록·설정                  | 목록 관리자·의무사관(소속), 설정 관리자 |
+| `/ships/{shipId}/lots`           | 입고                                 | 의무사관                                |
+| `/ships/{shipId}/usages`         | 사용                                 | 의무사관                                |
+| `/ships/{shipId}/usages/result`  | 사용 결과(취소)                      | 의무사관                                |
+| `/ships/{shipId}/inventory`      | 재고 현황                            | 관리자, 의무사관(소속 선박)             |
+| `/ships/{shipId}/lots/list`      | 로트 목록(폐기)                      | 관리자, 의무사관(소속 선박)             |
+| `/ships/{shipId}/usages/history` | 사용 이력(선택한 기록 상세, 취소)    | 관리자, 의무사관(소속 선박)             |
 
-- 로트 목록과 사용 이력은 입고(`/ships/{shipId}/lots`)·사용(`/ships/{shipId}/usages`) 화면 경로와 겹치지 않게 하위 경로에 둔다.
-- 관리자는 재고 현황 화면의 링크로 그 선박의 로트 목록·사용 이력에 들어간다. 의무사관은 메뉴로 들어간다.
-- 재고 현황 화면의 폐기 대상 링크는 역할과 상관없이 그 선박의 로트 목록(`/ships/{shipId}/lots/list`)으로 보낸다. 폐기 폼은 로트 목록의 기존 규칙대로 의무사관에게만 보인다.
-- 사용 이력의 상세는 `selected=usageId` 쿼리 파라미터로 고르고, 현재 목록의 조회 결과에서 꺼내 그린다. 사용 기록 한 건을 읽는 API는 만들지 않는다.
-- 이력 화면의 취소는 기존 화면 취소(`/usages/{usageId}/cancellation`)와 같은 서비스를 쓰고, 돌아갈 이력 화면을 알 수 있게 `shipId`가 있는 경로로 받는다.
-- 목록 화면의 `cursor`, `size`는 API와 같이 `CursorQuery`로 받는다. `hasNext`이면 목록 아래에 `nextCursor`와 현재 필터를 붙인 다음 목록 링크를 둔다. 화면에서 `size`를 바꿀 일이 없어 링크에 넣지 않으므로 화면 목록은 기본 20개다. 페이지 번호는 없고, 앞 목록은 브라우저 뒤로 가기로 본다. 필터 폼은 커서 없이 제출해 처음부터 다시 조회한다.
-- 비치 기준 설정은 API의 PUT 대신 폼 POST로 받고, `medicationId`는 폼 값으로 보낸다.
+- 로트 목록과 사용 이력은 입고·사용 화면 경로와 겹치지 않게 하위 경로에 둔다.
+- 관리자는 선박 목록의 선박 이름으로 그 선박의 재고 현황에 들어가고, 재고 현황의 링크로 로트 목록·사용 이력에 들어간다. 의무사관은 메뉴로 들어간다.
+- 재고 현황 화면의 폐기 대상 링크는 역할과 상관없이 그 선박의 로트 목록으로 보낸다. 폐기 폼은 의무사관에게만 보인다.
+- 사용 이력의 상세는 URL이 아니라 화면 상태로 고르고, 이미 받은 목록에서 꺼내 그린다. 새로고침으로 목록이 처음부터 다시 그려지면 고른 기록이 없을 수 있기 때문. 상세는 고른 행 바로 아래에 펼친다. 무한 스크롤에서는 목록 끝에 닿을 수 없기 때문. 사용 기록 한 건을 읽는 API는 만들지 않는다.
 - 계정의 소속 선박과 비치 기준의 약품은 ID를 숫자로 입력한다. 선택 목록은 한 번에 받는 목록 크기(최대 100) 때문에 전체를 담지 못한다.
-- 약품 등록 폼은 `StringTrimmerEditor(true)`로 앞뒤 공백을 지우고 빈 값을 `null`로 받는다. 비밀번호가 있는 계정 폼에는 적용하지 않는다.
-- 폼 DTO가 record라 `th:field`, `th:errors` 대신 필드 이름 → 메시지 Map(`fieldErrors`)을 화면에 넘긴다.
 
-### 2. 보안
+### 2. 서빙, 보안
 
-- 필터 체인은 하나로 두고, 요청이 `/api/**`인지로 나눈다.
-
-| 항목      | `/api/**`                                  | 화면                                        |
-|-----------|--------------------------------------------|---------------------------------------------|
-| CSRF      | 켬. `X-XSRF-TOKEN` 헤더(2.1)               | 켬. `th:action` 폼에 토큰이 자동으로 들어감 |
-| 미로그인  | 401 JSON(`CustomAuthenticationEntryPoint`) | `/login`으로 redirect                       |
-| 역할 위반 | 403 JSON(`CustomAccessDeniedHandler`)      | 403 오류 화면                               |
-
-- 로그인은 API 로그인과 같은 방식(1장 `AuthenticationManager`, 세션 ID 교체, `SecurityContext` 저장)을 화면 컨트롤러에서도 쓴다. 실패하면 로그인 화면에 메시지를 보여 준다. 세션은 화면과 API가 함께 쓴다.
-- 로그아웃은 CSRF 토큰이 있는 POST로만 받는다.
-- 화면 역할 규칙에서 `/ships/*/usages/**`는 의무사관 전용이므로, 관리자도 보는 GET `/ships/*/usages/history`는 그보다 앞에 둔다. GET `/ships/*/lots/list`는 로그인한 사용자 모두, POST `/ships/*/lots/*/disposal`은 의무사관.
+- Spring은 빌드 결과를 정적 파일로 서빙한다(`classpath:/static/`). 파일이 아닌 요청(점이 없는 경로)은 `index.html`로 보내 새로고침·주소 직접 입력에도 React 라우터가 화면을 고르게 한다.
+    - `/api/**`, `/actuator/**`는 `index.html`로 보내지 않는다. 없는 API 경로가 200 HTML이 아니라 JSON 404로 응답해야 하기 때문(6.3).
+- 보안 필터는 하나로 두고, `/api/**`·`/actuator/**`가 아닌 경로는 누구나 접근하게 둔다. 화면 껍데기에는 데이터가 없고, 데이터는 `/api`가 권한을 판정한다(2장). `/actuator/**`는 `health`만 열고 나머지는 지금처럼 로그인이 필요하다.
+- 미로그인·권한 없음 응답은 모두 JSON(`CustomAuthenticationEntryPoint`, `CustomAccessDeniedHandler`)이다. 화면용 로그인 이동·오류 화면은 서버에 두지 않는다.
+- 화면의 미로그인·역할 판정은 React가 `/api/auth/me` 결과로 한다. 소속 선박 판정은 API 응답(403)으로 한다.
+- 앱이 시작하면 `GET /api/auth/me`를 부른다. 200이면 사용자를 상태로 들고 역할별 메뉴를 그리고, 401이면 로그인 화면으로 간다. 이 요청으로 `XSRF-TOKEN` 쿠키도 받는다(2.1).
+- 쓰기 요청은 매번 `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더에 담는다. 로그인 뒤 토큰이 바뀌므로 값을 저장해 두지 않는다.
+- API 호출은 한 곳(`fetch` 래퍼)에 모아 헤더, JSON 변환, 401 처리(로그인 화면으로 이동)를 한다. 요청마다 다른 헤더(`Idempotency-Key`)는 래퍼의 인자로 넘긴다.
 
 ### 3. 오류 처리
 
-- 화면 컨트롤러는 한 패키지에 두고, 화면용 `@ControllerAdvice`는 `basePackages`로 그 패키지에만 적용하며 `@Order`로 `GlobalExceptionHandler`보다 먼저 둔다. `GlobalExceptionHandler`는 바꾸지 않는다. 인터셉터가 던진 소속 선박 403도 대상 핸들러에 따라 둘 중 하나로 간다.
+- 400 `fieldErrors`는 필드 옆에, 규칙 검증(400)과 409는 입력 화면에 메시지로 보여 준다. 409 추가 필드(재고 부족의 가용 수량 등)는 화면이 받아 표시한다.
+- 403·404 응답과 라우터에 없는 경로는 오류 화면을 그린다.
+- 목록 필터 값 오류(400)는 오류 화면이 아니라 필터 폼에 메시지로 보여 준다. 필터를 고칠 폼이 같은 화면에 있기 때문.
+- 서버 쪽 HTML 오류 화면은 두지 않는다. 오류는 `GlobalExceptionHandler`가 JSON으로 응답한다.
     - `GlobalExceptionHandler`의 적용 대상을 `@RestController`로 좁히지 않는다. 없는 경로의 `NoResourceFoundException`은 컨트롤러 밖에서 나므로, 좁히면 `/api`의 404 `RESOURCE_NOT_FOUND` 응답이 사라진다.
-    - 같은 이유로 화면의 없는 경로(예: `/foo`)는 JSON 404로 응답한다. 화면의 메뉴와 redirect는 없는 경로로 보내지 않으므로 주소를 직접 입력할 때만 생긴다.
-- 형식 검증(400): `@Valid`와 `BindingResult`로 필드 옆에 메시지를 보여 주고 입력값을 유지한다.
-- 목록 조회 필터의 오류(잘못된 상태·날짜 값, 시작일이 종료일보다 늦음, `cursor` 형식·`size` 범위)는 400 오류 화면으로 보여 준다. 필터는 GET 쿼리 파라미터라 입력 폼처럼 다시 그리지 않는다.
-- 규칙 검증(400)과 비즈니스 충돌(409): 컨트롤러가 `BusinessException`을 받아 같은 입력 화면에 `ErrorCode` 메시지를 보여 준다. 재고 부족은 가용 수량을 함께 보여 준다.
-- 403, 404, 500: 오류 화면. 500 화면에 예외 정보를 넣지 않는다.
 
 ### 4. 제출 처리
 
-- 성공한 POST는 redirect한다(Post-Redirect-Get). 등록은 목록으로, 입고는 연속 입력을 위해 입고 화면으로 돌아와 완료 메시지를 보여 준다.
-- 사용 폼은 화면을 그릴 때 UUID를 만들어 `Idempotency-Key` hidden 값으로 넣는다. 같은 폼을 두 번 제출하면 같은 키라 4.1의 멱등 처리로 한 번만 차감된다.
-- 사용 결과(`usageId`, 분배 내역)는 flash attribute로 결과 화면에 넘기고, 결과 화면은 취소 폼(`reason`)을 보여 준다. 새로고침해서 flash 값이 없으면 사용 화면으로 redirect한다. 사용 기록을 다시 조회하는 API는 만들지 않는다.
-- 취소에 성공하면 복원 내역을 flash attribute로 넘기고 사용 화면으로 redirect한다. 취소 사유 검증에 실패하면 결과 데이터 없이 취소 폼만 다시 보여 준다.
-- 입고 폼의 유효기한은 `date`, 입고 시각은 `datetime-local` 입력(분 단위)으로 받고 입고 시각은 UTC로 본다. 기본값은 주입한 `Clock`의 현재 시각.
-- 사용 폼은 오류로 다시 그릴 때도 새 `Idempotency-Key`를 만든다. 오류면 기록이 생기지 않았으므로 안전하다.
-- 계정 이메일 수정은 계정 목록의 각 행에 폼을 두고, 성공·실패 모두 계정 목록으로 redirect해 메시지를 보여 준다(flash). 폐기 폼과 같은 방식.
-- 폐기에 성공하면 로트 목록으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패하면 로트 목록으로 redirect하고 해당 로트 옆에 메시지를 보여 준다(flash). 필터·커서는 유지하지 않는다.
-- 이력 화면에서 취소에 성공하면 `selected`를 그 기록으로 둔 이력 화면으로 redirect하고 완료 메시지를 보여 준다. 사유 검증에 실패해도 같은 화면으로 redirect하고 메시지를 보여 준다(flash).
-- 이 redirect는 취소 전의 필터와 커서(`from`, `to`, `medicationId`, `status`, `cursor`)를 유지한다. 상세는 현재 목록의 조회 결과에서 꺼내므로, 조건이 바뀌면 취소한 기록이 결과에서 빠져 상세가 사라지기 때문. 취소 폼이 현재 조회 조건을 함께 보낸다.
-
-### 5. React 화면
-
-- 같은 repo의 `frontend/`에 Vite + React + TypeScript로 만든다. 화면 컨트롤러 없이 기존 `/api`만 호출한다.
-- 스타일은 Tailwind CSS로 입힌다. 화면 데이터는 페이지에서 `useEffect`로 불러오고, 서버 데이터 라이브러리는 쓰지 않는다. 화면끼리 공유하는 상태는 로그인 사용자(Context)뿐이다.
-- API 경로와 응답 타입은 도메인별 모듈(`api/auth.ts`, `api/inventory.ts` …)에 두고, 페이지는 경로 문자열을 직접 쓰지 않는다.
-
-**경로**
-
-- Thymeleaf와 함께 동작하는 동안 React는 `/app/**`에 둔다. 최상위 경로(`/`, `/login`, `/ships/**` 등)는 Thymeleaf가 쓰고 있다. v0.6.2에서 Thymeleaf를 지우며 최상위로 옮긴다(Vite `base`, 라우터 `basename`, fallback 경로).
-- React 화면 경로는 Thymeleaf 화면 경로(6.1) 앞에 `/app`을 붙인 구조를 따른다. 예: `/app/login`, `/app/ships/{shipId}/inventory`.
-    - 관리자의 선박 선택(`/inventory?shipId=`)은 두지 않는다. 선박 목록의 선박 이름이 그 선박의 재고 현황 링크다.
-    - 사용 이력의 상세는 `selected` 쿼리가 아니라 화면 상태로 고른다. 상세를 이미 받은 목록에서 꺼내므로, 새로고침으로 목록이 처음부터 다시 그려지면 고른 기록이 없을 수 있기 때문.
-    - 상세는 목록 아래가 아니라 고른 행 바로 아래에 펼친다. 무한 스크롤에서는 목록 끝에 닿을 수 없기 때문.
-- Spring은 빌드 결과를 정적 파일로 서빙하고, 파일이 아닌 `/app/**` 요청(점이 없는 경로)은 `/app/index.html`로 forward해 새로고침·주소 직접 입력에도 React 라우터가 화면을 고르게 한다.
-- `/app/**`는 보안 필터에서 누구나 접근하게 둔다. 화면 껍데기에는 데이터가 없고, 데이터는 `/api`가 권한을 판정한다. 화면의 미로그인·역할 판정은 React가 `/api/auth/me` 결과로 한다. v0.6.2에서 최상위로 옮긴 뒤에도 `/api/**`가 아닌 화면 경로는 같은 이유로 누구나 접근하게 둔다.
-
-**인증, CSRF**
-
-- 앱이 시작하면 `GET /api/auth/me`를 부른다. 200이면 사용자를 상태로 들고 역할별 메뉴를 그리고, 401이면 로그인 화면으로 간다. 이 요청으로 `XSRF-TOKEN` 쿠키도 받는다(2.1).
-- 쓰기 요청은 매번 `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더에 담는다. 로그인 뒤 토큰이 바뀌므로 값을 저장해 두지 않는다.
-- v0.6.0에서 아직 옮기지 않은 화면은 메뉴에서 라우터가 아니라 일반 링크로 Thymeleaf 화면(6.1)에 보낸다. 세션을 같이 쓰므로 로그인이 유지된다. v0.6.1부터 메뉴와 화면 안 링크는 모두 라우터 링크다.
-- API 호출은 한 곳(`fetch` 래퍼)에 모아 헤더, JSON 변환, 401 처리(로그인 화면으로 이동)를 한다. 400 `fieldErrors`, 409 추가 필드는 화면이 받아 표시한다. 요청마다 다른 헤더(`Idempotency-Key`)는 래퍼의 인자로 넘긴다.
-- 사용 화면은 폼을 열 때 `crypto.randomUUID()`로 `Idempotency-Key`를 만들고, 같은 제출을 다시 보낼 때 같은 키를 쓴다. 성공하거나 입력을 바꾸면 새 키를 만든다.
-
-**제출 처리**
-
-- Thymeleaf의 redirect·flash(6.4) 대신 화면 안에서 상태를 바꾸거나 라우터로 이동한다.
+- 화면 안에서 상태를 바꾸거나 라우터로 이동한다.
 - 폐기, 이메일 수정, 이력 화면의 취소는 응답으로 목록의 그 행만 바꾼다. 폐기 응답(`status`, `discardedAt`, `discardedBy`, `discardedReason`), 취소 응답(`status`, `cancelledAt`, `cancelledBy`)과 보낸 사유를 행에 덮고, 이메일 수정은 응답 `UserDto`로 행을 바꾼다. 목록을 다시 조회하지 않으므로 필터와 맞지 않게 된 행(예: 정상 로트만 보는 중 폐기)도 화면에 남는다.
-- 등록과 비치 기준 설정은 성공하면 폼을 비우고 목록을 처음부터 다시 조회한다. 입고는 입고 화면에 남아 폼을 비우고 완료 메시지를 보여 준다.
+- 등록과 비치 기준 설정은 성공하면 폼을 비우고 목록을 처음부터 다시 조회한다. 입고는 입고 화면에 남아 약품 ID만 남기고 폼을 비운 뒤 완료 메시지를 보여 준다.
+- 입고 폼의 유효기한은 `date`, 입고 시각은 `datetime-local` 입력(분 단위)으로 받고 입고 시각은 UTC로 본다.
+- 사용 화면은 폼을 열 때 `crypto.randomUUID()`로 `Idempotency-Key`를 만들고, 같은 제출을 다시 보낼 때 같은 키를 쓴다. 성공하거나 입력을 바꾸면 새 키를 만든다.
 - 사용에 성공하면 응답(`UsageDto`)을 router `state`에 담아 결과 화면으로 간다. 결과 화면은 `state`가 없으면(새로고침, 주소 직접 입력) 사용 화면으로 이동한다. 결과 화면의 취소에 성공하면 취소 응답(`restored`)을 `state`에 담아 사용 화면으로 간다.
-- 브라우저는 새로고침해도 history state를 남기므로, `state`를 받은 화면은 값을 읽은 뒤 `state`를 지운다(Thymeleaf flash처럼 한 번만 쓰인다).
+- 브라우저는 새로고침해도 history state를 남기므로, `state`를 받은 화면은 값을 읽은 뒤 `state`를 지운다(한 번만 쓰인다).
 
-**목록**
+### 5. 목록
 
 - 커서 응답(3.1)으로 무한 스크롤한다. 목록 끝이 보이면 `nextCursor`로 다음 목록을 받아 붙이고, `hasNext:false`면 멈춘다. 필터가 바뀌면 목록을 비우고 처음부터 조회한다.
 - 목록 끝은 `IntersectionObserver`로 알아채고, 목록 6개가 같은 훅(목록·다음 커서·로딩 상태)을 쓴다.
+- 재고 현황의 보기 선택(전체·기준 미달·유효기한 임박)도 URL 쿼리(`view=shortage|expiring`)에 두지만, 재고 현황은 커서 목록이 아니라서 받은 응답을 화면에서 거른다. 부족은 `shortage:true`, 임박은 `expiringSoon`이 있는 약품. API는 바꾸지 않는다.
+- 입고 화면 옆 로트 목록은 `GET /api/ships/{shipId}/lots?medicationId=`를 같은 무한 스크롤 훅으로 받는다. 약품 ID가 비어 있으면 부르지 않고, 입고에 성공하면 처음부터 다시 받는다. 임박 표시는 하지 않는다. 로트 목록 응답에 임박 여부가 없고, 화면에서 30일을 계산하면 서버 `Clock` 기준 판정(3장)과 어긋날 수 있기 때문.
 - 필터는 URL 쿼리(`useSearchParams`)에 두고, 필터 폼을 제출하면 쿼리를 바꾼다. 쿼리가 바뀌면 처음부터 조회한다. `nextCursor`는 쿼리에 넣지 않는다.
-- 필터 값 오류(400)는 오류 화면이 아니라 필터 폼에 메시지로 보여 준다. 필터를 고칠 폼이 같은 화면에 있기 때문.
 
-**개발, 빌드, 배포**
+### 6. 개발, 빌드, 배포
 
 - 로컬 개발은 Vite dev server(5173)에서 하고, `/api` 요청은 proxy로 Spring(8080)에 넘긴다. 쿠키는 포트를 구분하지 않으므로 세션·CSRF 쿠키가 그대로 동작한다.
-- 배포 이미지는 Dockerfile 멀티 스테이지로 만든다. node 단계에서 `frontend/`를 빌드하고, Gradle 단계는 그 결과를 `src/main/resources/static/app`에 복사해 둔 뒤 jar를 만든다. Gradle 빌드에는 node 작업을 넣지 않는다. 이미지 하나에 화면과 API가 함께 들어가 같은 출처가 된다. 복사 위치는 gitignore한다.
+- 배포 이미지는 Dockerfile 멀티 스테이지로 만든다. node 단계에서 `frontend/`를 빌드하고, Gradle 단계는 그 결과를 `src/main/resources/static`에 복사해 둔 뒤 jar를 만든다. Gradle 빌드에는 node 작업을 넣지 않는다. 이미지 하나에 화면과 API가 함께 들어가 같은 출처가 된다. 복사 위치는 gitignore한다.
 - 배포 환경은 없지만 배포한다고 가정하고, 로컬 컨테이너(`compose`의 `app`)로 같은 출처 동작을 확인한다.
 
-**E2E**
+### 7. E2E
 
 - `frontend/e2e`에 Playwright로 둔다. 흐름은 `requirements.md` 6.3.
 - 대상은 로컬 개발 환경(Vite dev server + `local` 프로파일 Spring)이다. seed의 의무사관 계정(`officer_1`)을 쓰기 위함. 로컬 컨테이너는 prod 프로파일이라 seed가 없다.

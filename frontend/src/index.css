@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* 한글이 좁은 칸에서 글자 단위로 줄바꿈되지 않게 단어 단위로 끊는다. */
+body {
+    word-break: keep-all;
+}

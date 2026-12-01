@@ -5,14 +5,13 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  base: '/app/',
   server: {
     proxy: {
-      '^/(?!app(/|$)).*': 'http://localhost:8080',
+      '/api': 'http://localhost:8080',
     },
   },
   build: {
-    outDir: '../src/main/resources/static/app',
+    outDir: '../src/main/resources/static',
     emptyOutDir: true,
   },
 })

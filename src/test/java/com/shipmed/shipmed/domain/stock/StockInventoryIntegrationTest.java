@@ -119,9 +119,11 @@ class StockInventoryIntegrationTest {
 				.andExpect(jsonPath("$[0].available").value(30))
 				.andExpect(jsonPath("$[0].expiringSoon.length()").value(2))
 				.andExpect(jsonPath("$[0].expiringSoon[0].lotId").value(lotX.getId()))
+				.andExpect(jsonPath("$[0].expiringSoon[0].lotNumber").value("X"))
 				.andExpect(jsonPath("$[0].expiringSoon[1].lotId").value(lotY.getId()))
 				.andExpect(jsonPath("$[0].expired.length()").value(1))
-				.andExpect(jsonPath("$[0].expired[0].lotId").value(lotW.getId()));
+				.andExpect(jsonPath("$[0].expired[0].lotId").value(lotW.getId()))
+				.andExpect(jsonPath("$[0].expired[0].lotNumber").value("W"));
 	}
 
 	@Test
