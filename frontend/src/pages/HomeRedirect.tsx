@@ -9,5 +9,5 @@ export function HomeRedirect() {
         return <Navigate to={`/ships/${user.shipId}/inventory`} replace />;
     }
     
-    return <Navigate to="/inventory" replace />;
+    return <Navigate to="/ships" replace />;
 }
