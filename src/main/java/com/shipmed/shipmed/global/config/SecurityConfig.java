@@ -14,20 +14,19 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.AccessDeniedHandlerImpl;
-import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatchers;
 
 @EnableWebSecurity
 @Configuration
 public class SecurityConfig {
 
     private static final RequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
+    private static final RequestMatcher ACTUATOR = PathPatternRequestMatcher.withDefaults().matcher("/actuator/**");
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
@@ -36,26 +35,6 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository()))
             .authorizeHttpRequests(auth -> auth
-                    // Controller
-                    .requestMatchers(HttpMethod.GET, "/login").permitAll()
-                    .requestMatchers(HttpMethod.POST, "/login").permitAll()
-                    .requestMatchers("/error").permitAll()
-
-                    // 관리자 화면.
-                    .requestMatchers("/users").hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/users/*/email").hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/ships").hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/medications").hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/ships/*/requirements").hasRole("ADMIN")
-
-                    // 의무사관 화면.
-                    .requestMatchers("/ships/*/lots").hasRole("MEDICAL_OFFICER")
-                    .requestMatchers(HttpMethod.POST, "/ships/*/lots/*/disposal").hasRole("MEDICAL_OFFICER")
-                    .requestMatchers(HttpMethod.GET, "/ships/*/usages/history").authenticated()
-                    .requestMatchers("/ships/*/usages/**").hasRole("MEDICAL_OFFICER")
-                    .requestMatchers(HttpMethod.POST, "/usages/*/cancellation").hasRole("MEDICAL_OFFICER")
-
-                    /* RestController */
                     // 로그인.
                     .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 
@@ -76,18 +55,16 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/ships/*/usages").hasRole("MEDICAL_OFFICER")
                     .requestMatchers(HttpMethod.POST, "/api/usages/*/cancellation").hasRole("MEDICAL_OFFICER")
 
-                    .requestMatchers("/app/**").permitAll()
+                    // 화면(React 정적 파일). 데이터는 /api가 판정.
+                    .requestMatchers(RequestMatchers.not(RequestMatchers.anyOf(API, ACTUATOR))).permitAll()
 
                     // 그 외 조회와 로그아웃.
                     .anyRequest().authenticated())
 
-            // 미로그인·권한 없음 처리. /api는 JSON, 화면은 로그인 화면 이동·오류 화면.
+            // 미로그인·권한 없음 처리. JSON 응답.
             .exceptionHandling(e -> e
-                    .defaultAuthenticationEntryPointFor(entryPoint, API)
-                    .defaultAuthenticationEntryPointFor(new LoginUrlAuthenticationEntryPoint("/login"), AnyRequestMatcher.INSTANCE)
-
-                    .defaultAccessDeniedHandlerFor(customAccessDeniedHandler, API)
-                    .defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE)
+                    .authenticationEntryPoint(entryPoint)
+                    .accessDeniedHandler(customAccessDeniedHandler)
             )
 
             // 로그아웃은 controller에서 처리.

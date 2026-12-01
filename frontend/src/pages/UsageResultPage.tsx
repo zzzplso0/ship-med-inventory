@@ -16,7 +16,7 @@ export function UsageResultPage() {
     const [submitting, setSubmitting] = useState(false);
     const { formError, handleError, clearError } = useFormError();
 
-    // 새로고침·주소 직접 입력이면 결과가 없으므로 사용 화면으로(design 6.5).
+    // 새로고침·주소 직접 입력이면 결과가 없으므로 사용 화면으로(design 6.4).
     if (!usage) return <Navigate to={`/ships/${shipId}/usages`} replace />;
 
     async function handleCancel(e: SubmitEvent<HTMLFormElement>) {

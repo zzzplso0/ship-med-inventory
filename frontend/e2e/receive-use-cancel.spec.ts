@@ -48,14 +48,14 @@ test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량
     const medicationId = await createMedication(baseURL!, medicationName);
 
     // 로그인 → 소속 선박 재고 현황.
-    await page.goto('/app/login');
+    await page.goto('/login');
     await page.getByLabel('로그인 ID').fill(LOGIN_ID);
     await page.getByLabel('비밀번호').fill(PASSWORD);
     await page.getByRole('button', { name: '로그인' }).click();
-    await expect(page).toHaveURL(/\/app\/ships\/\d+\/inventory$/);
+    await expect(page).toHaveURL(/\/ships\/\d+\/inventory$/);
     const inventoryUrl = page.url();
 
-    // 입고 10정. 유효기한은 실제 오늘(UTC) + 1년. 서버 Clock이 고정되지 않으므로(design 6.5).
+    // 입고 10정. 유효기한은 실제 오늘(UTC) + 1년. 서버 Clock이 고정되지 않으므로(design 6.7).
     const expiryDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.getByRole('link', { name: '입고', exact: true }).click();
     await page.getByLabel('약품 ID').fill(String(medicationId));

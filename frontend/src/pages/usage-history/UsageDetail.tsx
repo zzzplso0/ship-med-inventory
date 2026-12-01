@@ -6,7 +6,7 @@ import { useFormError } from '../../hooks/useFormError';
 
 const cell = 'border border-gray-300 px-2 py-1 text-left';
 
-// 선택한 기록의 상세. 상세는 받은 목록에서 꺼내므로 따로 조회하지 않는다(design 6.5).
+// 선택한 기록의 상세. 상세는 받은 목록에서 꺼내므로 따로 조회하지 않는다(design 6.1).
 export function UsageDetail({ usage, canCancel, onCancelled }: {
     usage: UsageHistory; canCancel: boolean; onCancelled: (cancel: UsageCancel, reason: string) => void
 }) {
