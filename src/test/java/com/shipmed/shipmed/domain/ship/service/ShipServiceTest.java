@@ -4,10 +4,12 @@ import com.shipmed.shipmed.domain.ship.dto.ShipMapperImpl;
 import com.shipmed.shipmed.domain.ship.dto.request.ShipCreateRequest;
 import com.shipmed.shipmed.domain.ship.dto.response.ShipDto;
 import com.shipmed.shipmed.domain.ship.entity.Ship;
+import com.shipmed.shipmed.domain.ship.exception.ShipDuplicateException;
 import com.shipmed.shipmed.domain.ship.repository.ShipRepository;
 import com.shipmed.shipmed.global.request.CursorCodec;
 import com.shipmed.shipmed.global.request.IdCursor;
 import com.shipmed.shipmed.global.response.CursorResponse;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,14 +18,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,16 +48,35 @@ class ShipServiceTest {
 	@DisplayName("선박 등록")
 	class Create {
 		@Test
-		@DisplayName("요청한 이름으로 저장하고 저장된 id와 name을 반환한다")
-		void givenValidRequest_whenCreate_thenSavesNameAndReturnsIdAndName() {
-			given(shipRepository.save(any(Ship.class))).willReturn(ship(1L, "선박A"));
-
-			ShipDto result = shipService.create(new ShipCreateRequest("선박A"));
+		@DisplayName("앞뒤 공백을 지운 이름으로 중복을 확인하고 저장한다")
+		void givenNameWithSpaces_whenCreate_thenChecksAndSavesStrippedName() {
+			ShipDto result = shipService.create(new ShipCreateRequest(" 선박A "));
 
 			ArgumentCaptor<Ship> captor = ArgumentCaptor.forClass(Ship.class);
-			verify(shipRepository).save(captor.capture());
+			verify(shipRepository).existsByNameIgnoreCase("선박A");
+			verify(shipRepository).saveAndFlush(captor.capture());
 			assertThat(captor.getValue().getName()).isEqualTo("선박A");
-			assertThat(result).isEqualTo(new ShipDto(1L, "선박A"));
+			assertThat(result.name()).isEqualTo("선박A");
+		}
+
+		@Test
+		@DisplayName("같은 이름이 있으면 저장하지 않고 ShipDuplicateException")
+		void givenExistingName_whenCreate_thenThrowsDuplicate() {
+			given(shipRepository.existsByNameIgnoreCase("선박A")).willReturn(true);
+
+			assertThatThrownBy(() -> shipService.create(new ShipCreateRequest("선박A")))
+					.isInstanceOf(ShipDuplicateException.class);
+			verify(shipRepository, never()).saveAndFlush(any(Ship.class));
+		}
+
+		@Test
+		@DisplayName("겹친 요청이 uq_ship_name을 위반하면 ShipDuplicateException으로 바꾼다")
+		void givenNameIndexViolation_whenCreate_thenThrowsDuplicate() {
+			given(shipRepository.saveAndFlush(any(Ship.class))).willThrow(new DataIntegrityViolationException(
+					"위반", new ConstraintViolationException("위반", null, "uq_ship_name")));
+
+			assertThatThrownBy(() -> shipService.create(new ShipCreateRequest("선박A")))
+					.isInstanceOf(ShipDuplicateException.class);
 		}
 	}
 

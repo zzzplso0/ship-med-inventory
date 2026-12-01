@@ -11,4 +11,6 @@ import java.util.List;
 public interface ShipRepository extends JpaRepository<Ship, Long> {
 
     List<Ship> findByIdGreaterThanOrderByIdAsc(Long id, Limit limit);
+
+    boolean existsByNameIgnoreCase(String name);
 }
