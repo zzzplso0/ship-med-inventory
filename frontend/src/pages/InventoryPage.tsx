@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { getInventory } from '../api/inventory';
 import type { InventoryItem, LotSummary } from '../api/types';
 import { useAuth } from '../auth/useAuth';
 import { ErrorView } from '../components/ErrorView';
-import { ShipIdForm } from '../components/ShipIdForm';
 
 interface Result {
     shipId: string;
@@ -69,9 +68,8 @@ export function InventoryPage() {
 
             {isAdmin && (
                 <div className="flex flex-wrap items-center gap-4">
-                    <ShipIdForm />
-                    <a href={`/ships/${shipId}/lots/list`} className="text-blue-600 underline">이 선박의 로트 목록</a>
-                    <a href={`/ships/${shipId}/usages/history`} className="text-blue-600 underline">이 선박의 사용 이력</a>
+                    <Link to={`/ships/${shipId}/lots/list`} className="text-blue-600 underline">이 선박의 로트 목록</Link>
+                    <Link to={`/ships/${shipId}/usages/history`} className="text-blue-600 underline">이 선박의 사용 이력</Link>
                 </div>
             )}
 
@@ -84,7 +82,7 @@ export function InventoryPage() {
                         <span>유효기한 임박(30일 이내) 로트 {expiringCount}건</span>,{' '}
                         <span className={expiredCount > 0 ? 'text-red-600' : ''}>폐기 대상 로트 {expiredCount}건</span>
                         {expiredCount > 0 && (
-                            <a href={`/ships/${shipId}/lots/list`} className="ml-2 text-blue-600 underline">로트 목록에서 폐기</a>
+                            <Link to={`/ships/${shipId}/lots/list`} className="ml-2 text-blue-600 underline">로트 목록에서 폐기</Link>
                         )}
                     </p>
                     <div className="text-sm text-gray-600">

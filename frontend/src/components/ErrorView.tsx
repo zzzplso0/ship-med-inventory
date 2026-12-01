@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ApiError } from '../api/client';
 
 const MESSAGE: Record<number, string> = {
     403: '접근 권한이 없습니다.',
@@ -18,4 +19,9 @@ export function ErrorView({ status, message }: { status?: number; message?: stri
             </Link>
         </div>
     );
+}
+
+export function ApiErrorView({ error }: { error: unknown }) {
+    if (!(error instanceof ApiError)) return <ErrorView message="서버에 연결할 수 없습니다." />;
+    return <ErrorView status={error.status} message={error.status >= 500 ? undefined : error.body.message} />;
 }
