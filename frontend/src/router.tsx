@@ -12,9 +12,7 @@ import { ShipsPage } from './pages/ShipsPage';
 import { UsersPage } from './pages/UsersPage';
 import { LotReceivePage } from './pages/LotReceivePage';
 import { LotListPage } from './pages/LotListPage';
-import { UsagePage } from './pages/UsagePage';
-import { UsageResultPage } from './pages/UsageResultPage';
-import { UsageHistoryPage } from './pages/usage-history/UsageHistoryPage';
+import { UsagesPage } from './pages/usages/UsagesPage';
 
 export const router = createBrowserRouter(
     [
@@ -33,7 +31,7 @@ export const router = createBrowserRouter(
                 { path: '*', element: <NotFoundPage /> },
                 { path: 'medications', element: <MedicationsPage /> },
                 { path: 'ships/:shipId/lots/list', element: <LotListPage /> },
-                { path: 'ships/:shipId/usages/history', element: <UsageHistoryPage /> },
+                { path: 'ships/:shipId/usages', element: <UsagesPage /> }, // 기록 폼은 의무사관에게만
                 {
                     path: '/users',
                     element: (
@@ -47,22 +45,6 @@ export const router = createBrowserRouter(
                     element: (
                         <RequireRole role="MEDICAL_OFFICER">
                             <LotReceivePage />
-                        </RequireRole>
-                    ),
-                },
-                {
-                    path: 'ships/:shipId/usages',
-                    element: (
-                        <RequireRole role="MEDICAL_OFFICER">
-                            <UsagePage />
-                        </RequireRole>
-                    ),
-                },
-                {
-                    path: 'ships/:shipId/usages/result',
-                    element: (
-                        <RequireRole role="MEDICAL_OFFICER">
-                            <UsageResultPage />
                         </RequireRole>
                     ),
                 },

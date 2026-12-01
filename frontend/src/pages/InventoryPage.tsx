@@ -126,7 +126,7 @@ export function InventoryPage() {
             {isAdmin && (
                 <div className="flex flex-wrap gap-4 text-sm">
                     <Link to={`/ships/${shipId}/lots/list`} className={link}>이 선박의 로트 목록</Link>
-                    <Link to={`/ships/${shipId}/usages/history`} className={link}>이 선박의 사용 이력</Link>
+                    <Link to={`/ships/${shipId}/usages`} className={link}>이 선박의 사용 이력</Link>
                 </div>
             )}
 

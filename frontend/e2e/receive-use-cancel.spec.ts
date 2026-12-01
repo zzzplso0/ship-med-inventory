@@ -40,7 +40,7 @@ function availableCell(page: Page, medicationName: string) {
     return page.getByRole('row').filter({ hasText: medicationName }).getByRole('cell').nth(2);
 }
 
-test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량이 입고 → 차감 → 복원 순으로 바뀐다', async ({ page, baseURL }) => {
+test('입고하고 사용한 뒤 이력에서 취소하면, 가용 수량이 입고 → 차감 → 복원 순으로 바뀐다', async ({ page, baseURL }) => {
     if (!PASSWORD) throw new Error('E2E_PASSWORD 환경변수에 officer_1 비밀번호를 넣어 실행하세요.');
 
     const runId = Date.now();
@@ -68,25 +68,26 @@ test('입고하고 사용한 뒤 결과 화면에서 취소하면, 가용 수량
     await page.getByRole('link', { name: '재고 현황', exact: true }).click();
     await expect(availableCell(page, medicationName)).toHaveText('10');
 
-    // 사용 3정 → 결과 화면.
-    await page.getByRole('link', { name: '사용', exact: true }).click();
-    await page.getByLabel('약품 ID').fill(String(medicationId));
-    await page.getByLabel('수량', { exact: true }).fill('3');
-    await page.getByRole('button', { name: '사용' }).click();
-    await expect(page).toHaveURL(/\/usages\/result$/);
-    await expect(page.getByRole('heading', { name: '사용 결과' })).toBeVisible();
+    // 사용 3정 → 같은 화면의 이력 맨 위에 새 기록이 펼쳐진다.
+    await page.getByRole('link', { name: '사용 · 사용 이력', exact: true }).click();
+    // 이력 필터에도 '약품 ID'가 있어 기록 폼 안에서 찾는다.
+    const usageForm = page.locator('form').filter({ has: page.getByRole('button', { name: '사용', exact: true }) });
+    await usageForm.getByLabel('약품 ID').fill(String(medicationId));
+    await usageForm.getByLabel('수량', { exact: true }).fill('3');
+    await usageForm.getByRole('button', { name: '사용', exact: true }).click();
+    await expect(page.getByText('기록했습니다.')).toBeVisible();
+    await expect(page.getByRole('row', { expanded: true }).filter({ hasText: medicationName })).toBeVisible();
 
-    // 결과 화면을 떠나면 취소할 수 없으므로, 차감은 새 탭의 재고 현황에서 확인한다(세션 공유).
+    // 차감은 새 탭의 재고 현황에서 확인한다(세션 공유). 펼친 기록은 화면 상태라 이 탭은 그대로 둔다.
     const other = await page.context().newPage();
     await other.goto(inventoryUrl);
     await expect(availableCell(other, medicationName)).toHaveText('7');
     await other.close();
 
-    // 결과 화면에서 취소 → 사용 화면에 복원 내역.
+    // 펼친 기록에서 취소 → 그 행이 취소됨으로 바뀐다.
     await page.getByLabel('취소 사유').fill('E2E 취소');
-    await page.getByRole('button', { name: '취소', exact: true }).click();
-    await expect(page).toHaveURL(/\/usages$/);
-    await expect(page.getByText('취소했습니다')).toBeVisible();
+    await page.getByRole('button', { name: '사용 취소' }).click();
+    await expect(page.getByRole('row', { expanded: true }).getByText('취소됨')).toBeVisible();
 
     await page.getByRole('link', { name: '재고 현황', exact: true }).click();
     await expect(availableCell(page, medicationName)).toHaveText('10');
