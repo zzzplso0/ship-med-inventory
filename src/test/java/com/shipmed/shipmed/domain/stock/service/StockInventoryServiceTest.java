@@ -58,14 +58,14 @@ class StockInventoryServiceTest {
 					new StockInventoryRow(1L, "모르핀", "앰플", 0, true, 5, true),
 					new StockInventoryRow(2L, "아스피린", "정", 10, false, null, null)));
 			given(stockInventoryQueryMapper.selectExpiringSoonLots(SHIP_ID, TODAY, EXPIRING_UNTIL)).willReturn(List.of(
-					new StockExpiringLotRow(2L, 100L, 10, LocalDate.parse("2026-08-01"))));
+					new StockExpiringLotRow(2L, 100L, "L-100", 10, LocalDate.parse("2026-08-01"))));
 
 			List<StockInventoryDto> result = stockInventoryService.getInventory(SHIP_ID);
 
 			assertThat(result).extracting(StockInventoryDto::medicationId).containsExactly(1L, 2L);
 			assertThat(result.get(0).expiringSoon()).isEmpty();
 			assertThat(result.get(1).expiringSoon())
-					.containsExactly(new StockExpiringLotDto(100L, 10, LocalDate.parse("2026-08-01")));
+					.containsExactly(new StockExpiringLotDto(100L, "L-100", 10, LocalDate.parse("2026-08-01")));
 		}
 
 		@Test
@@ -76,12 +76,12 @@ class StockInventoryServiceTest {
 					new StockInventoryRow(1L, "모르핀", "앰플", 0, true, 5, true),
 					new StockInventoryRow(2L, "아스피린", "정", 10, false, null, null)));
 			given(stockInventoryQueryMapper.selectExpiredLots(SHIP_ID, TODAY)).willReturn(List.of(
-					new StockExpiringLotRow(1L, 200L, 3, LocalDate.parse("2026-07-01"))));
+					new StockExpiringLotRow(1L, 200L, "L-200", 3, LocalDate.parse("2026-07-01"))));
 
 			List<StockInventoryDto> result = stockInventoryService.getInventory(SHIP_ID);
 
 			assertThat(result.get(0).expired())
-					.containsExactly(new StockExpiringLotDto(200L, 3, LocalDate.parse("2026-07-01")));
+					.containsExactly(new StockExpiringLotDto(200L, "L-200", 3, LocalDate.parse("2026-07-01")));
 			assertThat(result.get(1).expired()).isEmpty();
 		}
 

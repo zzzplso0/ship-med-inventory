@@ -3,11 +3,10 @@ import { createMedication, getMedications } from '../api/medications';
 import { useAuth } from '../auth/useAuth';
 import { ApiErrorView } from '../components/ErrorView';
 import { FieldError, FormError } from '../components/FormMessage';
+import { input, mono, primaryButton, table, td, th } from '../components/styles';
+import { Card, ListFooter, PageHeader } from '../components/ui';
 import { useCursorList } from '../hooks/useCursorList';
 import { useFormError } from '../hooks/useFormError';
-
-const cell = 'border border-gray-300 px-2 py-1 text-left';
-const input = 'rounded border border-gray-300 px-3 py-2';
 
 export function MedicationsPage() {
     const { user } = useAuth();
@@ -19,38 +18,40 @@ export function MedicationsPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-xl font-semibold">약품</h1>
+            <PageHeader title="약품" hint="입고·사용·비치 기준에는 약품 ID를 입력합니다" />
 
-            {isAdmin && <MedicationCreateForm onCreated={reload} />}
+            <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+                {isAdmin && <MedicationCreateForm onCreated={reload} />}
 
-            <table className="border-collapse">
-                <thead>
-                    <tr>
-                        <th className={cell}>ID</th>
-                        <th className={cell}>이름</th>
-                        <th className={cell}>분류</th>
-                        <th className={cell}>단위</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {items.map((medication) => (
-                        <tr key={medication.id}>
-                            <td className={cell}>{medication.id}</td>
-                            <td className={cell}>{medication.name}</td>
-                            <td className={cell}>{medication.category ?? '-'}</td>
-                            <td className={cell}>{medication.unit}</td>
-                        </tr>
-                    ))}
-                    {!loading && items.length === 0 && (
-                        <tr><td className={cell} colSpan={4}>약품이 없습니다.</td></tr>
-                    )}
-                </tbody>
-            </table>
-
-            {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
-            <div ref={sentinelRef} />
-            {loading && <p className="text-gray-500">불러오는 중...</p>}
-            {!loading && !hasNext && items.length > 0 && <p className="text-sm text-gray-500">마지막 약품입니다.</p>}
+                <Card title="약품 목록" className={isAdmin ? '' : 'lg:col-span-2'}>
+                    <table className={table}>
+                        <thead>
+                            <tr>
+                                <th className={th}>ID</th>
+                                <th className={th}>이름<span className="ml-1 font-normal text-gray-400">(아세트아미노펜 500mg)</span></th>
+                                <th className={th}>분류<span className="ml-1 font-normal text-gray-400">(해열진통제)</span></th>
+                                <th className={th}>단위<span className="ml-1 font-normal text-gray-400">(정, mL)</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map((medication) => (
+                                <tr key={medication.id}>
+                                    <td className={`${td} ${mono} text-gray-500`}>{medication.id}</td>
+                                    <td className={`${td} font-semibold`}>{medication.name}</td>
+                                    <td className={td}>{medication.category ?? '-'}</td>
+                                    <td className={td}>{medication.unit}</td>
+                                </tr>
+                            ))}
+                            {!loading && items.length === 0 && (
+                                <tr><td className={`${td} text-gray-500`} colSpan={4}>약품이 없습니다.</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                    {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
+                    <div ref={sentinelRef} />
+                    <ListFooter loading={loading} done={!hasNext && items.length > 0} doneText="마지막 약품입니다." />
+                </Card>
+            </div>
         </div>
     );
 }
@@ -83,31 +84,26 @@ function MedicationCreateForm({ onCreated }: { onCreated: () => void }) {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-3">
-            <h2 className="font-semibold">약품 등록</h2>
-            <FormError error={formError} />
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">이름</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required className={input} />
-                <FieldError message={formError?.fieldErrors.name} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">분류 (선택)</span>
-                <input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={30} className={input} />
-                <FieldError message={formError?.fieldErrors.category} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">단위</span>
-                <input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} required className={input} />
-                <FieldError message={formError?.fieldErrors.unit} />
-            </label>
-            <button
-                type="submit"
-                disabled={submitting}
-                className="rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-                등록
-            </button>
-        </form>
+        <Card title="약품 등록">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+                <FormError error={formError} />
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">이름</span>
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required placeholder="예: 아세트아미노펜 500mg" className={input} />
+                    <FieldError message={formError?.fieldErrors.name} />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">분류 (선택)</span>
+                    <input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={30} placeholder="예: 해열진통제" className={input} />
+                    <FieldError message={formError?.fieldErrors.category} />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">단위</span>
+                    <input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} required placeholder="예: 정, mL" className={input} />
+                    <FieldError message={formError?.fieldErrors.unit} />
+                </label>
+                <button type="submit" disabled={submitting} className={primaryButton}>등록</button>
+            </form>
+        </Card>
     );
 }

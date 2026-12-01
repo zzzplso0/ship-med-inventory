@@ -42,6 +42,7 @@
             SELECT
                 l.medication_id         AS medication_id,
                 l.id                    AS lot_id,
+                l.lot_number            AS lot_number,
                 l.remaining_quantity    AS quantity,
                 l.expiry_date           AS expiry_date
             FROM tb_stock_lot l
@@ -60,6 +61,7 @@
             SELECT
                 l.medication_id         AS medication_id,
                 l.id                    AS lot_id,
+                l.lot_number            AS lot_number,
                 l.remaining_quantity    AS quantity,
                 l.expiry_date           AS expiry_date
             FROM

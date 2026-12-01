@@ -8,9 +8,10 @@ import { ApiErrorView } from '../components/ErrorView';
 import { FieldError } from '../components/FormMessage';
 import { useCursorList } from '../hooks/useCursorList';
 import { useFormError } from '../hooks/useFormError';
+import { dangerButton, inputSmall, mono, num, secondaryButton, table, td, th } from '../components/styles';
+import { Badge, Card, ListFooter, PageHeader } from '../components/ui';
+import { formatUtc } from '../components/format';
 
-const cell = 'border border-gray-300 px-2 py-1 text-left align-top';
-const input = 'rounded border border-gray-300 px-2 py-1';
 
 export function LotListPage() {
     const { shipId = '' } = useParams();
@@ -51,69 +52,73 @@ export function LotListPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-xl font-semibold">선박 {shipId} 로트 목록</h1>
+            <PageHeader title="로트 목록" sub={`선박 ${shipId}`} hint="만료 로트는 사유를 적어 폐기합니다" />
 
-            {/* key: 뒤로 가기 등으로 쿼리가 바뀌면 폼을 다시 그려 입력값을 쿼리에 맞춘다. */}
-            <form key={searchParams.toString()} onSubmit={handleFilter} className="flex flex-wrap items-end gap-3">
-                <label className="flex flex-col gap-1">
-                    <span className="text-sm">약품 ID</span>
-                    <input name="medicationId" type="number" min={1} defaultValue={filter.medicationId} className={input} />
-                </label>
-                <label className="flex flex-col gap-1">
-                    <span className="text-sm">상태</span>
-                    <select name="status" defaultValue={filter.status} className={input}>
-                        <option value="">전체</option>
-                        <option value="ACTIVE">정상</option>
-                        <option value="DISCARDED">폐기</option>
-                    </select>
-                </label>
-                <button type="submit" className="rounded border border-gray-300 px-3 py-1 hover:bg-gray-100">조회</button>
-                <FieldError message={filterError} />
-            </form>
+            <Card>
+                {/* key: 뒤로 가기 등으로 쿼리가 바뀌면 폼을 다시 그려 입력값을 쿼리에 맞춘다. */}
+                <form key={searchParams.toString()} onSubmit={handleFilter} className="flex flex-wrap items-end gap-3 border-b border-gray-200 px-5 py-4">
+                    <label className="flex flex-col gap-1">
+                        <span className="text-xs text-gray-500">약품 ID</span>
+                        <input name="medicationId" type="number" min={1} placeholder="전체" defaultValue={filter.medicationId} className={inputSmall} />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                        <span className="text-xs text-gray-500">상태</span>
+                        <select name="status" defaultValue={filter.status} className={inputSmall}>
+                            <option value="">전체</option>
+                            <option value="ACTIVE">정상</option>
+                            <option value="DISCARDED">폐기</option>
+                        </select>
+                    </label>
+                    <button type="submit" className={secondaryButton}>조회</button>
+                    <FieldError message={filterError} />
+                </form>
 
-            <table className="border-collapse">
-                <thead>
-                    <tr>
-                        <th className={cell}>로트 ID</th>
-                        <th className={cell}>약품</th>
-                        <th className={cell}>로트 번호</th>
-                        <th className={cell}>유효기한</th>
-                        <th className={cell}>잔량 / 입고량</th>
-                        <th className={cell}>상태</th>
-                        <th className={cell}>입고(UTC)</th>
-                        <th className={cell}>폐기(UTC)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {items.map((lot) => (
-                        <tr key={lot.lotId}>
-                            <td className={cell}>{lot.lotId}</td>
-                            <td className={cell}>{lot.medicationName}</td>
-                            <td className={cell}>{lot.lotNumber}</td>
-                            <td className={cell}>
-                                {lot.expiryDate}
-                                {lot.expired && <span className="ml-1 text-red-600">만료</span>}
-                            </td>
-                            <td className={cell}>{lot.remainingQuantity} / {lot.initialQuantity} {lot.unit}</td>
-                            <td className={cell}>
-                                {lot.status === 'DISCARDED' ? <span className="text-red-600">폐기</span> : '정상'}
-                            </td>
-                            <td className={cell}>{lot.receivedAt}, {lot.receivedBy}</td>
-                            <td className={cell}>
-                                <DisposalCell shipId={shipId} lot={lot} canDispose={isOfficer} onDisposed={applyDisposal} />
-                            </td>
-                        </tr>
-                    ))}
-                    {!loading && items.length === 0 && (
-                        <tr><td className={cell} colSpan={8}>로트가 없습니다.</td></tr>
-                    )}
-                </tbody>
-            </table>
-
-            {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
-            <div ref={sentinelRef} />
-            {loading && <p className="text-gray-500">불러오는 중...</p>}
-            {!loading && !hasNext && items.length > 0 && <p className="text-sm text-gray-500">마지막 로트입니다.</p>}
+                <div className="overflow-x-auto">
+                    <table className={table}>
+                        <thead>
+                            <tr>
+                                <th className={th}>로트 ID</th>
+                                <th className={th}>약품</th>
+                                <th className={th}>로트 번호</th>
+                                <th className={th}>유효기한</th>
+                                <th className={`${th} text-right`}>잔량 / 입고량</th>
+                                <th className={th}>상태</th>
+                                <th className={th}>입고(UTC)</th>
+                                <th className={th}>폐기(UTC)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map((lot) => (
+                                <tr key={lot.lotId}>
+                                    <td className={`${td} ${mono} text-gray-500`}>{lot.lotId}</td>
+                                    <td className={`${td} font-semibold`}>{lot.medicationName}</td>
+                                    <td className={`${td} ${mono}`}>{lot.lotNumber}</td>
+                                    <td className={`${td} ${mono} whitespace-nowrap`}>
+                                        <span className={lot.expired ? 'text-red-700' : undefined}>{lot.expiryDate}</span>
+                                        {lot.expired && <span className="ml-2"><Badge tone="red">만료</Badge></span>}
+                                    </td>
+                                    <td className={`${td} ${num} whitespace-nowrap`}>{lot.remainingQuantity} / {lot.initialQuantity} <span className="font-sans text-gray-500">{lot.unit}</span></td>
+                                    <td className={td}>
+                                        {lot.status === 'DISCARDED' ? <Badge tone="gray">폐기</Badge> : <Badge tone="green">정상</Badge>}
+                                    </td>
+                                    <td className={`${td} text-xs text-gray-500`}>
+                                        <span className={mono}>{formatUtc(lot.receivedAt)}</span><br />{lot.receivedBy}
+                                    </td>
+                                    <td className={td}>
+                                        <DisposalCell shipId={shipId} lot={lot} canDispose={isOfficer} onDisposed={applyDisposal} />
+                                    </td>
+                                </tr>
+                            ))}
+                            {!loading && items.length === 0 && (
+                                <tr><td className={`${td} text-gray-500`} colSpan={8}>로트가 없습니다.</td></tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
+                <div ref={sentinelRef} />
+                <ListFooter loading={loading} done={!hasNext && items.length > 0} doneText="마지막 로트입니다." />
+            </Card>
         </div>
     );
 }
@@ -127,9 +132,13 @@ function DisposalCell({ shipId, lot, canDispose, onDisposed }: {
     const { formError, handleError, clearError } = useFormError();
 
     if (lot.status === 'DISCARDED') {
-        return <>{lot.discardedAt}, {lot.discardedBy}, {lot.discardedReason}</>;
+        return (
+            <div className="text-xs text-gray-500">
+                <span className={mono}>{formatUtc(lot.discardedAt)}</span><br />{lot.discardedBy} · {lot.discardedReason}
+            </div>
+        );
     }
-    if (!canDispose) return <>-</>;
+    if (!canDispose) return <span className="text-gray-400">-</span>;
 
     async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -154,12 +163,12 @@ function DisposalCell({ shipId, lot, canDispose, onDisposed }: {
                     maxLength={255}
                     placeholder="폐기 사유"
                     aria-label={`로트 ${lot.lotId} 폐기 사유`}
-                    className="rounded border border-gray-300 px-2 py-1"
+                    className={`min-w-36 ${inputSmall}`}
                 />
                 <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-50"
+                    className={dangerButton}
                 >
                     폐기
                 </button>

@@ -4,10 +4,10 @@ import { createShip, getShips } from '../api/ships';
 import { useAuth } from '../auth/useAuth';
 import { ApiErrorView } from '../components/ErrorView';
 import { FieldError, FormError } from '../components/FormMessage';
+import { input, link, mono, primaryButton, table, td, th } from '../components/styles';
+import { Card, ListFooter, PageHeader } from '../components/ui';
 import { useCursorList } from '../hooks/useCursorList';
 import { useFormError } from '../hooks/useFormError';
-
-const cell = 'border border-gray-300 px-2 py-1 text-left';
 
 export function ShipsPage() {
     const { user } = useAuth();
@@ -18,44 +18,46 @@ export function ShipsPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-xl font-semibold">선박</h1>
+            <PageHeader title="선박" hint={isAdmin ? '선박 이름을 누르면 재고 현황으로 갑니다' : undefined} />
 
-            {isAdmin && <ShipCreateForm onCreated={reload} />}
+            <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+                {isAdmin && <ShipCreateForm onCreated={reload} />}
 
-            <table className="border-collapse">
-                <thead>
-                    <tr>
-                        <th className={cell}>ID</th>
-                        <th className={cell}>이름</th>
-                        {isAdmin && <th className={cell}>관리</th>}
-                    </tr>
-                </thead>
-                <tbody>
-                    {items.map((ship) => (
-                        <tr key={ship.id}>
-                            <td className={cell}>{ship.id}</td>
-                            <td className={cell}>
-                                {isAdmin
-                                    ? <Link to={`/ships/${ship.id}/inventory`} className="text-blue-600 underline">{ship.name}</Link>
-                                    : ship.name}
-                            </td>
-                            {isAdmin && (
-                                <td className={cell}>
-                                    <Link to={`/ships/${ship.id}/requirements`} className="text-blue-600 underline">비치 기준</Link>
-                                </td>
+                <Card title="선박 목록" className={isAdmin ? '' : 'lg:col-span-2'}>
+                    <table className={table}>
+                        <thead>
+                            <tr>
+                                <th className={th}>ID</th>
+                                <th className={th}>이름</th>
+                                {isAdmin && <th className={th}>관리</th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map((ship) => (
+                                <tr key={ship.id}>
+                                    <td className={`${td} ${mono} text-gray-500`}>{ship.id}</td>
+                                    <td className={td}>
+                                        {isAdmin
+                                            ? <Link to={`/ships/${ship.id}/inventory`} className={`font-semibold ${link}`}>{ship.name}</Link>
+                                            : ship.name}
+                                    </td>
+                                    {isAdmin && (
+                                        <td className={td}>
+                                            <Link to={`/ships/${ship.id}/requirements`} className={link}>비치 기준</Link>
+                                        </td>
+                                    )}
+                                </tr>
+                            ))}
+                            {!loading && items.length === 0 && (
+                                <tr><td className={`${td} text-gray-500`} colSpan={isAdmin ? 3 : 2}>선박이 없습니다.</td></tr>
                             )}
-                        </tr>
-                    ))}
-                    {!loading && items.length === 0 && (
-                        <tr><td className={cell} colSpan={isAdmin ? 3 : 2}>선박이 없습니다.</td></tr>
-                    )}
-                </tbody>
-            </table>
-
-            {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
-            <div ref={sentinelRef} />
-            {loading && <p className="text-gray-500">불러오는 중...</p>}
-            {!loading && !hasNext && items.length > 0 && <p className="text-sm text-gray-500">마지막 선박입니다.</p>}
+                        </tbody>
+                    </table>
+                    {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
+                    <div ref={sentinelRef} />
+                    <ListFooter loading={loading} done={!hasNext && items.length > 0} doneText="마지막 선박입니다." />
+                </Card>
+            </div>
         </div>
     );
 }
@@ -82,27 +84,16 @@ function ShipCreateForm({ onCreated }: { onCreated: () => void }) {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-3">
-            <h2 className="font-semibold">선박 등록</h2>
-            <FormError error={formError} />
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">이름</span>
-                <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={50}
-                    required
-                    className="rounded border border-gray-300 px-3 py-2"
-                />
-                <FieldError message={formError?.fieldErrors.name} />
-            </label>
-            <button
-                type="submit"
-                disabled={submitting}
-                className="rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-                등록
-            </button>
-        </form>
+        <Card title="선박 등록">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+                <FormError error={formError} />
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">이름</span>
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} required className={input} />
+                    <FieldError message={formError?.fieldErrors.name} />
+                </label>
+                <button type="submit" disabled={submitting} className={primaryButton}>등록</button>
+            </form>
+        </Card>
     );
 }

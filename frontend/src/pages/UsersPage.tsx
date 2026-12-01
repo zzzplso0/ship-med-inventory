@@ -5,9 +5,9 @@ import { ApiErrorView } from '../components/ErrorView';
 import { FieldError, FormError } from '../components/FormMessage';
 import { useCursorList } from '../hooks/useCursorList';
 import { useFormError } from '../hooks/useFormError';
+import { input, inputSmall, mono, primaryButton, secondaryButton, table, td, th } from '../components/styles';
+import { Badge, Card, ListFooter, PageHeader } from '../components/ui';
 
-const cell = 'border border-gray-300 px-2 py-1 text-left align-top';
-const input = 'rounded border border-gray-300 px-3 py-2';
 
 export function UsersPage() {
     const { items, loading, hasNext, error, sentinelRef, updateItems, reload } =
@@ -22,42 +22,48 @@ export function UsersPage() {
 
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="text-xl font-semibold">계정</h1>
+            <PageHeader title="계정" hint="의무사관은 소속 선박이 있어야 합니다" />
 
-            <AccountCreateForm onCreated={reload} />
+            <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+                <AccountCreateForm onCreated={reload} />
 
-            <table className="border-collapse">
-                <thead>
-                    <tr>
-                        <th className={cell}>ID</th>
-                        <th className={cell}>로그인 ID</th>
-                        <th className={cell}>이름</th>
-                        <th className={cell}>역할</th>
-                        <th className={cell}>소속 선박 ID</th>
-                        <th className={cell}>이메일</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {items.map((account) => (
-                        <tr key={account.id}>
-                            <td className={cell}>{account.id}</td>
-                            <td className={cell}>{account.loginId}</td>
-                            <td className={cell}>{account.name}</td>
-                            <td className={cell}>{account.role === 'ADMIN' ? '관리자' : '의무사관'}</td>
-                            <td className={cell}>{account.shipId ?? '-'}</td>
-                            <td className={cell}><EmailForm account={account} onUpdated={replaceRow} /></td>
-                        </tr>
-                    ))}
-                    {!loading && items.length === 0 && (
-                        <tr><td className={cell} colSpan={6}>계정이 없습니다.</td></tr>
-                    )}
-                </tbody>
-            </table>
-
-            {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
-            <div ref={sentinelRef} />
-            {loading && <p className="text-gray-500">불러오는 중...</p>}
-            {!loading && !hasNext && items.length > 0 && <p className="text-sm text-gray-500">마지막 계정입니다.</p>}
+                <Card title="계정 목록">
+                    <div className="overflow-x-auto">
+                        <table className={table}>
+                            <thead>
+                                <tr>
+                                    <th className={th}>ID</th>
+                                    <th className={th}>로그인 ID</th>
+                                    <th className={th}>이름</th>
+                                    <th className={th}>역할</th>
+                                    <th className={th}>소속 선박</th>
+                                    <th className={th}>이메일</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {items.map((account) => (
+                                    <tr key={account.id}>
+                                        <td className={`${td} ${mono} text-gray-500`}>{account.id}</td>
+                                        <td className={`${td} font-semibold`}>{account.loginId}</td>
+                                        <td className={td}>{account.name}</td>
+                                        <td className={td}>
+                                            {account.role === 'ADMIN' ? <Badge tone="blue">관리자</Badge> : <Badge tone="gray">의무사관</Badge>}
+                                        </td>
+                                        <td className={`${td} ${mono}`}>{account.shipId ?? '-'}</td>
+                                        <td className={td}><EmailForm account={account} onUpdated={replaceRow} /></td>
+                                    </tr>
+                                ))}
+                                {!loading && items.length === 0 && (
+                                    <tr><td className={`${td} text-gray-500`} colSpan={6}>계정이 없습니다.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    {/* 목록 끝 표시. 항상 그려야 훅이 다음 목록을 받는다. */}
+                    <div ref={sentinelRef} />
+                    <ListFooter loading={loading} done={!hasNext && items.length > 0} doneText="마지막 계정입니다." />
+                </Card>
+            </div>
         </div>
     );
 }
@@ -99,52 +105,47 @@ function AccountCreateForm({ onCreated }: { onCreated: () => void }) {
     }
 
     return (
-        <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-3">
-            <h2 className="font-semibold">계정 등록</h2>
-            <FormError error={formError} />
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">로그인 ID</span>
-                <input value={form.loginId} onChange={(e) => change('loginId', e.target.value)} maxLength={30} required className={input} />
-                <FieldError message={formError?.fieldErrors.loginId} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">이메일</span>
-                <input type="email" value={form.email} onChange={(e) => change('email', e.target.value)} maxLength={100} required className={input} />
-                <FieldError message={formError?.fieldErrors.email} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">이름</span>
-                <input value={form.name} onChange={(e) => change('name', e.target.value)} maxLength={30} required className={input} />
-                <FieldError message={formError?.fieldErrors.name} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">비밀번호</span>
-                <input type="password" value={form.password} onChange={(e) => change('password', e.target.value)} maxLength={20} required autoComplete="new-password" className={input} />
-                <FieldError message={formError?.fieldErrors.password} />
-            </label>
-            <label className="flex flex-col gap-1">
-                <span className="text-sm">역할</span>
-                <select value={form.role} onChange={(e) => change('role', e.target.value)} className={input}>
-                    <option value="MEDICAL_OFFICER">의무사관</option>
-                    <option value="ADMIN">관리자</option>
-                </select>
-                <FieldError message={formError?.fieldErrors.role} />
-            </label>
-            {isOfficer && (
-                <label className="flex flex-col gap-1">
-                    <span className="text-sm">소속 선박 ID</span>
-                    <input type="number" min={1} value={form.shipId} onChange={(e) => change('shipId', e.target.value)} className={input} />
-                    <FieldError message={formError?.fieldErrors.shipId ?? formError?.fieldErrors.shipMatchingRole} />
+        <Card title="계정 등록">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
+                <FormError error={formError} />
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">로그인 ID</span>
+                    <input value={form.loginId} onChange={(e) => change('loginId', e.target.value)} maxLength={30} required className={input} />
+                    <FieldError message={formError?.fieldErrors.loginId} />
                 </label>
-            )}
-            <button
-                type="submit"
-                disabled={submitting}
-                className="rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-                등록
-            </button>
-        </form>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">이메일</span>
+                    <input type="email" value={form.email} onChange={(e) => change('email', e.target.value)} maxLength={100} required className={input} />
+                    <FieldError message={formError?.fieldErrors.email} />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">이름</span>
+                    <input value={form.name} onChange={(e) => change('name', e.target.value)} maxLength={30} required className={input} />
+                    <FieldError message={formError?.fieldErrors.name} />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">비밀번호</span>
+                    <input type="password" value={form.password} onChange={(e) => change('password', e.target.value)} maxLength={20} required autoComplete="new-password" className={input} />
+                    <FieldError message={formError?.fieldErrors.password} />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                    <span className="text-sm text-gray-700">역할</span>
+                    <select value={form.role} onChange={(e) => change('role', e.target.value)} className={input}>
+                        <option value="MEDICAL_OFFICER">의무사관</option>
+                        <option value="ADMIN">관리자</option>
+                    </select>
+                    <FieldError message={formError?.fieldErrors.role} />
+                </label>
+                {isOfficer && (
+                    <label className="flex flex-col gap-1.5">
+                        <span className="text-sm text-gray-700">소속 선박 ID</span>
+                        <input type="number" min={1} value={form.shipId} onChange={(e) => change('shipId', e.target.value)} className={input} />
+                        <FieldError message={formError?.fieldErrors.shipId ?? formError?.fieldErrors.shipMatchingRole} />
+                    </label>
+                )}
+                <button type="submit" disabled={submitting} className={primaryButton}>등록</button>
+            </form>
+        </Card>
     );
 }
 
@@ -186,12 +187,12 @@ function EmailForm({ account, onUpdated }: { account: Account; onUpdated: (updat
                     maxLength={100}
                     required
                     aria-label={`${account.loginId} 이메일`}
-                    className="rounded border border-gray-300 px-2 py-1"
+                    className={`min-w-48 ${inputSmall}`}
                 />
                 <button
                     type="submit"
                     disabled={submitting || email === account.email}
-                    className="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-50"
+                    className={secondaryButton}
                 >
                     수정
                 </button>

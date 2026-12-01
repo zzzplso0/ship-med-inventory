@@ -2,6 +2,8 @@ import { useState, type SubmitEvent } from 'react';
 import { Navigate } from 'react-router';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
+import { FieldError } from '../components/FormMessage';
+import { input, primaryButton } from '../components/styles';
 
 export function LoginPage() {
     const { user, loading, login } = useAuth();
@@ -38,37 +40,31 @@ export function LoginPage() {
     }
 
     return (
-        <main className="mx-auto mt-24 max-w-sm p-4">
-            <h1 className="mb-6 text-2xl font-semibold">선박 의약품 재고 관리</h1>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1">
-                    <span className="text-sm">로그인 ID</span>
-                    <input
-                        value={loginId}
-                        onChange={(e) => setLoginId(e.target.value)}
-                        autoComplete="username"
-                        className="rounded border border-gray-300 px-3 py-2"
-                    />
-                    {fieldErrors.loginId && <span className="text-sm text-red-600">{fieldErrors.loginId}</span>}
-                </label>
-                <label className="flex flex-col gap-1">
-                    <span className="text-sm">비밀번호</span>
-                    <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        autoComplete="current-password"
-                        className="rounded border border-gray-300 px-3 py-2"
-                    />
-                    {fieldErrors.password && <span className="text-sm text-red-600">{fieldErrors.password}</span>}
-                </label>
-                {message && <p className="text-sm text-red-600">{message}</p>}
-                <button
-                    type="submit"
-                    disabled={submitting}
-                    className="rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50">로그인
-                </button>
-            </form>
+        <main className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
+            <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-lg">
+                <p className="text-xs tracking-wider text-gray-500">SHIPMED</p>
+                <h1 className="mb-6 text-2xl font-bold">선박 의약품 관리</h1>
+                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                    <label className="flex flex-col gap-1.5">
+                        <span className="text-sm text-gray-700">로그인 ID</span>
+                        <input value={loginId} onChange={(e) => setLoginId(e.target.value)} autoComplete="username" className={input} />
+                        <FieldError message={fieldErrors.loginId} />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                        <span className="text-sm text-gray-700">비밀번호</span>
+                        <input
+                            type="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            autoComplete="current-password"
+                            className={input}
+                        />
+                        <FieldError message={fieldErrors.password} />
+                    </label>
+                    {message && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{message}</p>}
+                    <button type="submit" disabled={submitting} className={primaryButton}>로그인</button>
+                </form>
+            </div>
         </main>
     );
 }

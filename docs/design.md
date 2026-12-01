@@ -495,7 +495,7 @@ CREATE INDEX idx_lot_fefo                        -- 차감 대상 조회 조건�
 ```markdown
 200:
 	[
-	  { medicationId, medicationName, unit, available, requirementSet:true,  minQuantity, shortage, expiringSoon:[ {lotId, quantity, expiryDate} ], expired:[ {lotId, quantity, expiryDate} ] },
+	  { medicationId, medicationName, unit, available, requirementSet:true,  minQuantity, shortage, expiringSoon:[ {lotId, lotNumber, quantity, expiryDate} ], expired:[ {lotId, lotNumber, quantity, expiryDate} ] },
 	  { medicationId, medicationName, unit, available, requirementSet:false, minQuantity:null, shortage:null, expiringSoon:[...], expired:[...] }  // 기준 없는 약품
 	]
 404: ship 없음 (관리자. 의무사관은 소속 선박 판정에서 403)
@@ -701,7 +701,7 @@ ON uq_usage_idempotency 위반:
 
 - 화면 범위와 동작 기준은 `requirements.md` 6장.
 - 같은 repo의 `frontend/`에 Vite + React + TypeScript로 만든다. 화면 컨트롤러 없이 기존 `/api`만 호출한다.
-- 스타일은 Tailwind CSS로 입힌다. 화면 데이터는 페이지에서 `useEffect`로 불러오고, 서버 데이터 라이브러리는 쓰지 않는다. 화면끼리 공유하는 상태는 로그인 사용자(Context)뿐이다.
+- 스타일은 Tailwind CSS로 입힌다. 카드·표·배지·버튼·입력은 `components/styles.ts`(클래스)와 `components/ui.tsx`(컴포넌트)에 모아 화면이 같은 모양을 쓴다. 화면 데이터는 페이지에서 `useEffect`로 불러오고, 서버 데이터 라이브러리는 쓰지 않는다. 화면끼리 공유하는 상태는 로그인 사용자(Context)뿐이다.
 - API 경로와 응답 타입은 도메인별 모듈(`api/auth.ts`, `api/inventory.ts` …)에 두고, 페이지는 경로 문자열을 직접 쓰지 않는다.
 
 ### 1. 화면 경로
@@ -752,7 +752,7 @@ ON uq_usage_idempotency 위반:
 
 - 화면 안에서 상태를 바꾸거나 라우터로 이동한다.
 - 폐기, 이메일 수정, 이력 화면의 취소는 응답으로 목록의 그 행만 바꾼다. 폐기 응답(`status`, `discardedAt`, `discardedBy`, `discardedReason`), 취소 응답(`status`, `cancelledAt`, `cancelledBy`)과 보낸 사유를 행에 덮고, 이메일 수정은 응답 `UserDto`로 행을 바꾼다. 목록을 다시 조회하지 않으므로 필터와 맞지 않게 된 행(예: 정상 로트만 보는 중 폐기)도 화면에 남는다.
-- 등록과 비치 기준 설정은 성공하면 폼을 비우고 목록을 처음부터 다시 조회한다. 입고는 입고 화면에 남아 폼을 비우고 완료 메시지를 보여 준다.
+- 등록과 비치 기준 설정은 성공하면 폼을 비우고 목록을 처음부터 다시 조회한다. 입고는 입고 화면에 남아 약품 ID만 남기고 폼을 비운 뒤 완료 메시지를 보여 준다.
 - 입고 폼의 유효기한은 `date`, 입고 시각은 `datetime-local` 입력(분 단위)으로 받고 입고 시각은 UTC로 본다.
 - 사용 화면은 폼을 열 때 `crypto.randomUUID()`로 `Idempotency-Key`를 만들고, 같은 제출을 다시 보낼 때 같은 키를 쓴다. 성공하거나 입력을 바꾸면 새 키를 만든다.
 - 사용에 성공하면 응답(`UsageDto`)을 router `state`에 담아 결과 화면으로 간다. 결과 화면은 `state`가 없으면(새로고침, 주소 직접 입력) 사용 화면으로 이동한다. 결과 화면의 취소에 성공하면 취소 응답(`restored`)을 `state`에 담아 사용 화면으로 간다.
@@ -762,6 +762,8 @@ ON uq_usage_idempotency 위반:
 
 - 커서 응답(3.1)으로 무한 스크롤한다. 목록 끝이 보이면 `nextCursor`로 다음 목록을 받아 붙이고, `hasNext:false`면 멈춘다. 필터가 바뀌면 목록을 비우고 처음부터 조회한다.
 - 목록 끝은 `IntersectionObserver`로 알아채고, 목록 6개가 같은 훅(목록·다음 커서·로딩 상태)을 쓴다.
+- 재고 현황의 보기 선택(전체·기준 미달·유효기한 임박)도 URL 쿼리(`view=shortage|expiring`)에 두지만, 재고 현황은 커서 목록이 아니라서 받은 응답을 화면에서 거른다. 부족은 `shortage:true`, 임박은 `expiringSoon`이 있는 약품. API는 바꾸지 않는다.
+- 입고 화면 옆 로트 목록은 `GET /api/ships/{shipId}/lots?medicationId=`를 같은 무한 스크롤 훅으로 받는다. 약품 ID가 비어 있으면 부르지 않고, 입고에 성공하면 처음부터 다시 받는다. 임박 표시는 하지 않는다. 로트 목록 응답에 임박 여부가 없고, 화면에서 30일을 계산하면 서버 `Clock` 기준 판정(3장)과 어긋날 수 있기 때문.
 - 필터는 URL 쿼리(`useSearchParams`)에 두고, 필터 폼을 제출하면 쿼리를 바꾼다. 쿼리가 바뀌면 처음부터 조회한다. `nextCursor`는 쿼리에 넣지 않는다.
 
 ### 6. 개발, 빌드, 배포
