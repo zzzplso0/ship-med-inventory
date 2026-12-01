@@ -11,4 +11,6 @@ import java.util.List;
 public interface MedicationRepository extends JpaRepository<Medication, Long> {
 
     List<Medication> findByIdGreaterThanOrderByIdAsc(Long id, Limit limit);
+
+    boolean existsByNameIgnoreCaseAndUnitIgnoreCase(String name, String unit);
 }

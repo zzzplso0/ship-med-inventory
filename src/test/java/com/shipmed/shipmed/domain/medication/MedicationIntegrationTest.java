@@ -93,6 +93,28 @@ class MedicationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("앞뒤 공백·대소문자를 무시하고 이름과 단위가 같으면 분류가 달라도 409이고 저장되지 않는다")
+	void givenExistingNameAndUnit_whenCreate_thenReturns409AndDoesNotSave() throws Exception {
+		medicationRepository.saveAndFlush(new Medication("Aspirin", "진통제", "mL"));
+		long before = medicationRepository.count();
+
+		mockMvc.perform(createRequest("{\"name\":\" aspirin \",\"category\":\"해열제\",\"unit\":\" ML \"}").with(user(admin)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.error").value("DUPLICATE_MEDICATION"));
+
+		assertThat(medicationRepository.count()).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("이름이 같아도 단위가 다르면 등록된다")
+	void givenSameNameAndOtherUnit_whenCreate_thenReturns201() throws Exception {
+		medicationRepository.saveAndFlush(new Medication("아스피린", null, "정"));
+
+		mockMvc.perform(createRequest("{\"name\":\"아스피린\",\"unit\":\"mL\"}").with(user(admin)))
+				.andExpect(status().isCreated());
+	}
+
+	@Test
 	@DisplayName("의무사관이 약품을 등록하면 403이고 저장되지 않는다")
 	void givenOfficer_whenCreate_thenReturns403AndDoesNotSave() throws Exception {
 		long before = medicationRepository.count();

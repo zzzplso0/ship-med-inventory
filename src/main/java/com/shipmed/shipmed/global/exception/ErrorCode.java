@@ -13,9 +13,11 @@ public enum ErrorCode {
 
     // ship
     SHIP_NOT_FOUND(HttpStatus.NOT_FOUND, "선박을 찾을 수 없습니다."),
+    DUPLICATE_SHIP_NAME(HttpStatus.CONFLICT, "이미 등록된 선박 이름입니다."),
 
     // medication
     MEDICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "약품을 찾을 수 없습니다."),
+    DUPLICATE_MEDICATION(HttpStatus.CONFLICT, "같은 이름과 단위의 약품이 이미 등록되어 있습니다."),
 
     // user
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 로그인 ID입니다."),

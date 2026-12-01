@@ -74,6 +74,27 @@ class ShipIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("앞뒤 공백을 지운 이름으로 저장한다")
+	void givenNameWithSpaces_whenCreate_thenReturns201AndSavesStrippedName() throws Exception {
+		mockMvc.perform(createRequest("{\"name\":\" SHIP-002 \"}").with(user(admin)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.name").value("SHIP-002"));
+	}
+
+	@Test
+	@DisplayName("앞뒤 공백·대소문자만 다른 이름이 있으면 409이고 저장되지 않는다")
+	void givenExistingNameIgnoringCaseAndSpaces_whenCreate_thenReturns409AndDoesNotSave() throws Exception {
+		shipRepository.saveAndFlush(new Ship("SHIP-001"));
+		long before = shipRepository.count();
+
+		mockMvc.perform(createRequest("{\"name\":\" ship-001 \"}").with(user(admin)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.error").value("DUPLICATE_SHIP_NAME"));
+
+		assertThat(shipRepository.count()).isEqualTo(before);
+	}
+
+	@Test
 	@DisplayName("이름이 공백이면 400이고 저장되지 않는다")
 	void givenBlankName_whenCreate_thenReturns400AndDoesNotSave() throws Exception {
 		long before = shipRepository.count();
