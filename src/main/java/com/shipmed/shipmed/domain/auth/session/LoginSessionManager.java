@@ -9,7 +9,6 @@ import org.springframework.security.web.authentication.logout.SecurityContextLog
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
-import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.stereotype.Component;
@@ -20,12 +19,12 @@ public class LoginSessionManager {
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
     private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
+    private final CsrfTokenRepository csrfTokenRepository;
     private final CsrfAuthenticationStrategy csrfAuthenticationStrategy;
-    private final CsrfLogoutHandler csrfLogoutHandler;
 
     public LoginSessionManager(CsrfTokenRepository csrfTokenRepository) {
+        this.csrfTokenRepository = csrfTokenRepository;
         this.csrfAuthenticationStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
-        this.csrfLogoutHandler = new CsrfLogoutHandler(csrfTokenRepository);
     }
 
     public void saveContext(Authentication authentication, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
@@ -51,6 +50,9 @@ public class LoginSessionManager {
 
     public void logout(Authentication authentication, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
         logoutHandler.logout(httpServletRequest, httpServletResponse, authentication);
-        csrfLogoutHandler.logout(httpServletRequest, httpServletResponse, authentication);
+
+        // 기존 CSRF 토큰을 지우지 않고 새 토큰으로 교체. 지우기만 하면 다음 로그인 요청이 토큰 없이 나가 403이 됨.
+        CsrfToken newToken = csrfTokenRepository.generateToken(httpServletRequest);
+        csrfTokenRepository.saveToken(newToken, httpServletRequest, httpServletResponse);
     }
 }

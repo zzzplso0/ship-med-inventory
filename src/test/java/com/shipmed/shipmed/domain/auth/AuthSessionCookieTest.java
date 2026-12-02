@@ -59,6 +59,32 @@ class AuthSessionCookieTest {
 		assertThat(send(request("/api/ships").header("Cookie", session).GET()).statusCode()).isEqualTo(401);
 	}
 
+	@Test
+	@DisplayName("로그아웃 응답의 새 CSRF 토큰으로 바로 다시 로그인할 수 있다")
+	void givenLogout_whenLoginWithTokenFromLogout_thenOk() throws Exception {
+		String token = cookieValue(send(request("/api/auth/me").GET()), "XSRF-TOKEN");
+		HttpResponse<String> login = login(token);
+		String session = "JSESSIONID=" + cookieValue(login, "JSESSIONID");
+		String loginToken = cookieValue(login, "XSRF-TOKEN");
+
+		HttpResponse<String> logout = send(request("/api/auth/logout")
+				.header("Cookie", session + "; XSRF-TOKEN=" + loginToken)
+				.header("X-XSRF-TOKEN", loginToken)
+				.POST(HttpRequest.BodyPublishers.noBody()));
+		String logoutToken = cookieValue(logout, "XSRF-TOKEN");
+
+		assertThat(login(logoutToken).statusCode()).isEqualTo(200);
+	}
+
+	private HttpResponse<String> login(String token) throws IOException, InterruptedException {
+		String body = "{\"loginId\":\"%s\",\"password\":\"%s\"}".formatted(loginId, password);
+		return send(request("/api/auth/login")
+				.header("Content-Type", "application/json")
+				.header("Cookie", "XSRF-TOKEN=" + token)
+				.header("X-XSRF-TOKEN", token)
+				.POST(HttpRequest.BodyPublishers.ofString(body)));
+	}
+
 	// Set-Cookie 중 이름이 같고 값이 있는 마지막 쿠키의 값. 로그인 응답에는 기존 CSRF 토큰을 지우는 빈 쿠키도 있다.
 	private String cookieValue(HttpResponse<String> response, String name) {
 		return response.headers().allValues("Set-Cookie").stream()
