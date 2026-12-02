@@ -144,7 +144,7 @@ cd frontend && npm install && npm run dev  # 화면
 ```
 - Testcontainers가 PostgreSQL 컨테이너를 띄우므로 Docker가 켜져 있어야 한다. 로컬 DB와 seed는 쓰지 않는다.
 - "오늘"은 고정 Clock(2026-07-22 UTC)으로 판정한다.
-- 테스트 197개. 서비스 단위 테스트와 실제 PostgreSQL을 쓰는 통합 테스트로 나뉜다. 인수 조건은 [requirements 5장](docs/requirements.md)의 시나리오다(권한, 입고·사용·취소, 동시성, 멱등성, 재고 현황 등).
+- 테스트 198개. 서비스 단위 테스트와 실제 PostgreSQL을 쓰는 통합 테스트로 나뉜다. 인수 조건은 [requirements 5장](docs/requirements.md)의 시나리오다(권한, 입고·사용·취소, 동시성, 멱등성, 재고 현황 등).
 - CI(GitHub Actions)는 PR마다 `./gradlew build`를 돌린다.
 
 ### E2E (Playwright)
