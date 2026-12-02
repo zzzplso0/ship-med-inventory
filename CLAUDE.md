@@ -6,7 +6,6 @@
 - `docs/requirements.md` — 무엇을: MVP 범위, 역할별 권한, 재고 판정 규칙, 엣지 케이스, 테스트 시나리오(인수 조건)
 - `docs/design.md` — 어떻게: 데이터 모델(ERD, DDL), 인증·권한 판정 순서, API, 핵심 로직 의사코드, 동시성
 - `docs/decisions.md` — 왜: 설계 결정과 근거, 미해결·유보 항목
-- `docs/schedule.md` — 언제: 단계별 일정, 완료 기준, 착수 전 결정할 것
 
 ### 규칙
 - 문서끼리, 또는 문서와 코드가 충돌하면 임의로 고르지 말고 사용자에게 확인.
@@ -26,7 +25,7 @@
 ## 구조와 설정
 - 패키지 루트: `com.shipmed.shipmed`
 - 스키마: `src/main/resources/db/migration` (Flyway). 스키마 변경은 엔티티가 아니라 마이그레이션으로 한다.
-- 로컬 전용 초기 데이터(선박 100척, 테스트 의무사관): `src/main/resources/db/seed`. `application-local.yaml`에서만 Flyway 경로에 포함되어 prod에는 적용되지 않음.
+- 로컬 전용 초기 데이터(선박 100척, 의무사관 계정, 약품·비치 기준·로트·사용 이력 샘플): `src/main/resources/db/seed`. `application-local.yaml`에서만 Flyway 경로에 포함되어 prod에는 적용되지 않음.
 - 프로파일: `local`(기본), `prod`(환경변수 필수. DB 접속 정보 `DB_URL`, `DB_USER`, `DB_PASSWORD`, 첫 관리자 `ADMIN_LOGIN_ID`, `ADMIN_NAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, 알림 메일 발송 계정 `MAIL_USERNAME`, `MAIL_PASSWORD`), `test`
 - JDBC 타임존은 UTC. 만료·임박 판정도 UTC 기준(decisions 부차 3번).
 
