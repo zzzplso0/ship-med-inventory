@@ -30,8 +30,6 @@ export function LoginPage() {
                 setMessage('서버에 연결할 수 없습니다.');
             } else if (error.body.fieldErrors) {
                 setFieldErrors(error.body.fieldErrors); // 400 필수값 누락
-            } else if (error.status === 403) {
-                setMessage('다시 시도해 주세요.'); // CSRF 쿠키가 아직 없을 때
             } else {
                 setMessage(error.body.message); // 401 LOGIN_FAILED
             }
