@@ -1,4 +1,4 @@
-# shipmed [![CI](https://github.com/zzzplso0/ship-med-inventory-b/actions/workflows/ci.yaml/badge.svg)](https://github.com/zzzplso0/ship-med-inventory-b/actions/workflows/ci.yaml)
+# shipmed [![CI](https://github.com/zzzplso0/ship-med-inventory/actions/workflows/ci.yaml/badge.svg)](https://github.com/zzzplso0/ship-med-inventory/actions/workflows/ci.yaml)
 선박 의약품 재고 관리 시스템.  
 선박별 약품 재고를 로트 단위로 관리하고, FEFO 차감·동시성 제어·멱등성을 보장한다.
 
