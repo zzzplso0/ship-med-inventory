@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      # 본문은 태그 메시지 첫 줄(서명 제외) + 이전 태그 이후 머지된 PR 목록.
+      - name: Release 생성
+        run: |
+          SHA=$(gh api repos/$GH_REPO/git/ref/tags/$TAG -q .object.sha)
+          SUBJECT=$(gh api repos/$GH_REPO/git/tags/$SHA -q .message | head -1)
+          gh release create "$TAG" --title "$TAG" --notes "$SUBJECT" --generate-notes --latest --verify-tag
