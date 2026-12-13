@@ -5,11 +5,11 @@
 <br/>
 
 ## 📌 프로젝트 개요
-### <u>왜 만들었나</u>
+### <ins>왜 만들었나</ins>
 설계 문서만 제출하는 기술면접 과제(선박 의약품 재고 관리)에서 출발했다.  
 문서에 적은 결정이 실제로 맞는지 코드와 테스트로 검증하려고 직접 구현. (과제 범위 밖이던 인증·인가, 만료 알림, 배포까지 추가)
 
-### <u>해결하려는 문제</u>
+### <ins>해결하려는 문제</ins>
 선박은 해양노동협약(MLC 2006)에 따라 의약품을 의무로 비치해야 한다. 재고 기록이 틀리지 않게 하는 것이 핵심이다.
 - **유효기한**: 같은 약품이어도 로트마다 유효기한이 달라, 사용 순서에 따라 버리는 약이 달라진다. → FEFO 차감
 - **동시 기록**: 여러 의무사관이 같은 약을 동시에 쓰면 재고가 틀어진다. → 비관적 락
@@ -17,7 +17,7 @@
 - **취소**: 잘못 기록한 사용은 차감했던 바로 그 로트로 되돌려야 한다. → 로트별 차감 내역으로 복원
 - **누락**: 재고 0인 약도 기준 미달로, 만료된 약은 폐기할 때까지 보여야 한다. → 재고 현황·알림 메일
 
-### <u>범위</u> ([requirements.md](docs/requirements.md))
+### <ins>범위</ins> ([requirements.md](docs/requirements.md))
 관리자는 계정·선박·약품과 선박별 비치 기준을 관리하고, 의무사관은 소속 선박의 입고·사용·취소·폐기를 기록한다. (발주·단위 변환·선종별 필수 약품 목록은 범위 밖)
 
 - 기간: 2026-11-01 ~ 2026-12-01
@@ -29,6 +29,9 @@
 ## 🛠️ 아키텍처 · 기술 스택
 <img width="1056" height="475" alt="shipmed_architecture" src="https://github.com/user-attachments/assets/fc7ccde9-25c9-4d16-b7d5-8bda4dd9de21" />
 
+- 백엔드: Java 17, Spring Boot 4, Spring Security(세션), Spring Data JPA, MyBatis, Spring Batch
+- 프론트엔드: React 19, TypeScript, Vite
+- DB: PostgreSQL 17, Flyway
 - 테스트: JUnit 5, Testcontainers(PostgreSQL), Playwright(E2E)
 - 인프라: Docker, GitHub Actions(CI·배포), NCP
 
@@ -117,12 +120,18 @@
 
 <br/>
 
+## ☁️ 배포
+<img width="1568" height="923" alt="shipmed_pipe" src="https://github.com/user-attachments/assets/757c562e-b508-435c-a33f-9143bcae7ccc" />
+<img width="1386" height="753" alt="shipmed_infra" src="https://github.com/user-attachments/assets/ab6a6b06-a2f4-4e63-b4e7-335872da3e0c" />
+
+<br/>
+
 ## 🚀 로컬 실행
-1. JDK 17, Docker, Node.js가 필요하다.
-2. 루트 폴더에 `.env`(`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`)파일을 만든다.
+1. JDK 17, Docker, Node.js 22+ 설치.
+2. `cp .env.example .env` → 값 채우기.
 
 ```bash
-./gradlew bootRun                          # PostgreSQL·mailpit 컨테이너, 마이그레이션, 로컬 seed까지
+./gradlew bootRun                          # PostgreSQL·mailpit 컨테이너, 마이그레이션, 로컬 seed
 cd frontend && npm install && npm run dev  # 화면
 ```
 
@@ -136,19 +145,17 @@ cd frontend && npm install && npm run dev  # 화면
 ```bash
 ./gradlew test
 ```
-- Docker(PostgreSQL)가 켜져 있어야 하며, 로컬 DB와 seed는 쓰지 않는다.
+- Docker만 켜져 있으면 된다. (Testcontainers가 PostgreSQL을 따로 띄우고, 로컬 DB·seed는 쓰지 않는다.)
 - "오늘"은 고정 Clock(2026-07-22 UTC)으로 판정한다.
 - 서비스 단위 테스트와 실제 PostgreSQL을 쓰는 통합 테스트로 나뉜다.
 
 ### E2E (Playwright)
+먼저 [로컬 실행](#-로컬-실행)의 `./gradlew bootRun`으로 서버를 켜 둔다. (5173 개발 서버는 꺼져 있으면 Playwright가 띄운다.)
 ```bash
 cd frontend
 npx playwright install chromium
 E2E_PASSWORD='officer1234!' npm run e2e
 ```
-- 실행:
-  1. 서버를 `local` 프로파일로 실행.
-  2. 5173 개발 서버는 꺼져 있으면 Playwright가 실행.
 - 시나리오:
   1. 로그인 → 재고 현황.
   2. 입고 → 사용 → 이력에서 취소(가용 수량이 입고 → 차감 → 복원 순으로 바뀌는지).
@@ -181,9 +188,3 @@ E2E_PASSWORD='officer1234!' npm run e2e
 | v0.7.0 | 선박·약품 중복 등록 막기                    |
 | v0.7.1 | 로컬 실무형 seed 데이터                     |
 | v1.0.0 | 문서화 및 릴리스                            |
-
-<br/>
-
-## ☁️ 배포 상태
-<img width="1568" height="923" alt="shipmed_pipe" src="https://github.com/user-attachments/assets/757c562e-b508-435c-a33f-9143bcae7ccc" />
-<img width="1386" height="753" alt="shipmed_infra" src="https://github.com/user-attachments/assets/ab6a6b06-a2f4-4e63-b4e7-335872da3e0c" />
