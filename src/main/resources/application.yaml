@@ -9,6 +9,9 @@ spring:
     name: shipmed
   profiles:
     default: local
+  datasource:
+    hikari:
+      connection-init-sql: SET lock_timeout = '3s' # 락 대기 상한. (넘기면 409 LOCK_TIMEOUT)
   jpa:
     properties:
       hibernate:
