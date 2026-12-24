@@ -3,6 +3,7 @@ package com.shipmed.shipmed.global.exception;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -30,6 +31,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ErrorResponse> handlerBusinessException(BusinessException ex) {
         return ResponseEntity.status(ex.getErrorCode().getStatus())
                 .body(ErrorResponse.from(ex));
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handlerPessimisticLockingFailure(PessimisticLockingFailureException ex) {
+        log.warn("Lock wait timed out", ex);
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(ErrorCode.LOCK_TIMEOUT, Map.of()));
     }
 
     // @Valid, @RequestBody 검증 실패 → 400. 필드별 오류를 fieldErrors로 묶어 응답한다.
