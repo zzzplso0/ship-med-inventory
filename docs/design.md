@@ -175,6 +175,7 @@
 | 409  | `INSUFFICIENT_STOCK`, `IDEMPOTENCY_KEY_REUSED`                                                          | 재고 부족, 같은 키로 다른 요청                                              |
 | 409  | `DUPLICATE_LOGIN_ID`, `DUPLICATE_EMAIL`, `DUPLICATE_SHIP_NAME`, `DUPLICATE_MEDICATION`, `DUPLICATE_LOT` | 중복 등록                                                                   |
 | 409  | `REQUIREMENT_CONFLICT`                                                                                  | 비치 기준 신규 요청이 겹침                                                  |
+| 409  | `LOCK_TIMEOUT`                                                                                          | 다른 요청이 잠근 행을 3초 넘게 기다림                                       |
 | 500  | `INTERNAL_SERVER_ERROR`                                                                                 | 처리되지 않은 예외                                                          |
 
 - 그 밖의 4xx(415 등)는 상태 코드를 유지하고 `error`는 `INVALID_INPUT`으로 응답한다.
@@ -322,6 +323,7 @@ ON uq_usage_idempotency 위반:
 
 ## 5. 동시성, 정합성 전략
 - 차감, 복원 대상 로트를 `SELECT ... FOR UPDATE`로 잠근 뒤 트랜잭션 안에서 처리한다.
+- 락 대기는 Hikari `connection-init-sql`(`SET lock_timeout = '3s'`)로 모든 커넥션에 건다. 넘기면 PostgreSQL `55P03`이 `CannotAcquireLockException`으로 바뀌고, `GlobalExceptionHandler`가 `PessimisticLockingFailureException`을 409 `LOCK_TIMEOUT`으로 응답한다. 같은 풀을 쓰는 Flyway 마이그레이션과 알림 배치에도 적용된다.
 - 사용 기록 요청은 `Idempotency-Key`로 식별하고 `UNIQUE(user_id, idempotency_key)`로 재시도 중복 차감을 차단한다.
 - 로트 폐기는 로트 한 행만 잠그므로 차감·복원의 `id` 오름차순 잠금과 데드락이 생기지 않는다. 사용 차감이 폐기 중인 로트의 잠금을 기다렸다면, 잠금을 얻은 뒤 PostgreSQL이 `status='ACTIVE'` 조건을 다시 평가해 그 로트를 차감 대상에서 뺀다(READ COMMITTED).
 - 같은 키 동시 요청은 로트 잠금 뒤 기존 기록을 다시 확인한다(4.1의 1-1단계). 그래도 UNIQUE 위반이 나면 롤백 후 새 트랜잭션에서 기존 기록을 조회해 반환한다(4.1의 6단계).
