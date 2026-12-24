@@ -31,6 +31,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.time.Instant;
@@ -43,6 +45,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -87,6 +90,9 @@ class UsageIntegrationTest {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private MockMvc mockMvc;
 	private Ship ship;
@@ -218,6 +224,41 @@ class UsageIntegrationTest {
 		assertThat(results.get(0).usageDto().usageId()).isEqualTo(results.get(1).usageDto().usageId());
 		assertThat(remaining(lot)).isEqualTo(60);
 		assertThat(usageRecordRepository.count()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("다른 트랜잭션이 로트를 잠근 채 lock_timeout(3초)을 넘기면 409 LOCK_TIMEOUT이고 차감·기록하지 않는다")
+	void givenLockedLot_whenUseLongerThanLockTimeout_thenReturns409() throws Exception {
+		StockLot lot = saveLot("A", 10, "2027-01-31");
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			// 로트를 잠그고, 사용 요청이 끝날 때까지 커밋하지 않는다.
+			Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				stockLotRepository.findAllByIdForUpdate(List.of(lot.getId()));
+				locked.countDown();
+				try {
+					release.await(10, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+			locked.await();
+
+			mockMvc.perform(postRequest(KEY, medication.getId(), 5))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.error").value("LOCK_TIMEOUT"));
+
+			release.countDown();
+			holder.get();
+		} finally {
+			release.countDown();
+			executor.shutdown();
+		}
+
+		assertThat(remaining(lot)).isEqualTo(10);
+		assertThat(usageRecordRepository.count()).isZero();
 	}
 
 	@Test
